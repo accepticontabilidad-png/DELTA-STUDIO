@@ -1069,7 +1069,7 @@ export function iniciarAgencia(h) {
 
   async function cargarPaidMedia() {
     if (!clientesFi.length) await prepararFinanzas();
-    const [p] = await Promise.all([api(`/paidmedia${mesPm ? `?mes=${mesPm}` : ""}`), cargarCampanasDelta(), cargarAnalisis()]);
+    const [p] = await Promise.all([api(`/paidmedia${mesPm ? `?mes=${mesPm}` : ""}`), cargarCampanasDelta()]);
     ultimaPm = p;
     pintarPaidMedia(p);
   }
@@ -1574,18 +1574,23 @@ export function iniciarAgencia(h) {
   let anArchivo = null; // { tipo, cuadros: [dataURL], nombre, file }
   const notaTxt = (n) => Number(n).toLocaleString("es-MX", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+  let filtroAz = "";
   async function cargarAnalisis() {
-    if (h.esEquipo?.()) { infoAn = null; $("#pm-analizar").hidden = true; return; }
-    try { infoAn = await api("/analisis"); } catch { infoAn = null; }
-    $("#pm-analizar").hidden = !infoAn;
-    const lista = infoAn?.analisis || [];
-    $("#az-lista-caja").hidden = !lista.length;
+    if (h.esEquipo?.()) { infoAn = null; return; }
+    try { infoAn = await api(`/analisis${filtroAz ? `?cliente=${filtroAz}` : ""}`); } catch (e) { infoAn = null; $("#az-aviso-sec").textContent = e.message; $("#az-aviso-sec").hidden = false; return; }
+    const aviso = !infoAn.claude ? "Falta la llave de Claude en Railway para que DELTA califique anuncios." : "";
+    $("#az-aviso-sec").textContent = aviso;
+    $("#az-aviso-sec").hidden = !aviso;
+    const f = $("#az-filtro");
+    f.innerHTML = `<option value="">Todos los clientes</option>` + clientesFi.map((c) => `<option value="${c.id}" ${String(c.id) === filtroAz ? "selected" : ""}>${esc(c.nombre)}</option>`).join("");
+    const lista = infoAn.analisis || [];
+    $("#az-invita").hidden = lista.length > 0 || Boolean(filtroAz);
     $("#az-lista-n").textContent = lista.length ? `${lista.length}` : "";
-    $("#az-lista").innerHTML = lista.slice(0, 8).map((a) => `<li class="az-item" data-az="${a.id}" tabindex="0" role="button">
+    $("#az-lista").innerHTML = lista.length ? lista.map((a) => `<li class="az-item" data-az="${a.id}" tabindex="0" role="button">
         <span class="az-item-img">${a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="" loading="lazy" />` : ""}${a.tipo === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}</span>
         <span class="pg-linea-txt"><b>${esc(a.nombre || (a.tipo === "video" ? "Video" : "Imagen"))}</b><small>${esc([a.cliente, fechaCorta(a.creado)].filter(Boolean).join(" · "))}</small><small class="tenue">${esc(a.veredicto || "")}</small></span>
         <span class="az-chip n-${a.nivel}">${notaTxt(a.calificacion)}</span>
-      </li>`).join("");
+      </li>`).join("") : `<li class="pg-vacio">${filtroAz ? "Todavía no hay anuncios analizados de este cliente." : "Todavía no has analizado ningún anuncio."}</li>`;
   }
 
   const mensajeAn = (txt, ok = false) => { const m = $("#az-msg"); m.textContent = txt || ""; m.hidden = !txt; m.classList.toggle("ok", ok); };
@@ -1762,7 +1767,9 @@ export function iniciarAgencia(h) {
     } catch (e) { avisar?.(e.message); }
   }
 
-  $("#pm-analizar").addEventListener("click", abrirAnalizar);
+  $("#az-nuevo").addEventListener("click", abrirAnalizar);
+  $("#az-invita").addEventListener("click", abrirAnalizar);
+  $("#az-filtro").addEventListener("change", (e) => { filtroAz = e.target.value; cargarAnalisis().catch(() => {}); });
   $("#az-archivo").addEventListener("change", (e) => elegirArchivo(e.target.files?.[0]));
   const zona = $("#az-soltar");
   zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("encima"); });
@@ -1783,7 +1790,7 @@ export function iniciarAgencia(h) {
     try { await api(`/analisis/${anActual.id}`, { method: "DELETE" }); $("#dlg-analizar").close(); cargarAnalisis().catch(() => {}); } catch (err) { mensajeAn(err.message); }
   });
   $("#az-lista").addEventListener("click", (e) => { const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
-  $("#az-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const li = e.target.closest("[data-an]"); if (li) verAnalisis(li.dataset.az); });
+  $("#az-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
 
   // =====================================================================
   //  TENDENCIAS
@@ -3465,5 +3472,5 @@ export function iniciarAgencia(h) {
     } catch (err) { avisar(err.message); }
   });
 
-  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
+  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarAnalizador: () => prepararFinanzas().then(cargarAnalisis), cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
 }

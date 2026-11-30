@@ -1057,13 +1057,14 @@ const SECCIONES = {
   crm: { cargar: () => agenciaTableros().cargarCrm(), cada: 30e3 },
   equipo: { cargar: () => agenciaTableros().cargarEquipo(), cada: 60e3 },
   paidmedia: { cargar: () => agenciaTableros().cargarPaidMedia(), cada: 120e3 },
+  analizador: { cargar: () => agenciaTableros().cargarAnalizador(), cada: 120e3 },
   cuentas: { cargar: () => cargarCuentas(), cada: 30e3 },
   departamentos: { cargar: () => cargarDeptos(), cada: 30e3 },
   aprobaciones: { cargar: () => cargarAprobaciones(), cada: 30e3 },
   estudio: { cargar: () => cargarEstudio(), cada: 30e3 },
 };
 let seccionActual = "delta";
-const SECCIONES_AGENCIA = ["agencia", "finanzas", "crm", "contenido", "tendencias", "seo", "paidmedia", "analitica", "cuentas"];
+const SECCIONES_AGENCIA = ["agencia", "finanzas", "crm", "contenido", "tendencias", "seo", "paidmedia", "analizador", "analitica", "cuentas"];
 const conDelta = (n = seccionActual) => n === "delta" || n === "inicio"; // vistas donde está el orbe
 const cargadaEn = {};
 

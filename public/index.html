@@ -92,6 +92,7 @@
         <a href="#/tendencias" class="menu-item" data-ir="tendencias"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.6 3.2 3 4.6 3 8a3 3 0 0 1-6 0c0-1.4.6-2.4 1.3-3.2"/><path d="M8.5 13.5A5.5 5.5 0 1 0 17 9.2"/><path d="M12 21v0"/></svg><span>Tendencias</span><small id="badge-tendencias" class="badge" hidden></small></a>
         <a href="#/seo" class="menu-item" data-ir="seo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>SEO y web</span><small id="badge-seo" class="badge" hidden></small></a>
         <a href="#/paidmedia" class="menu-item" data-ir="paidmedia"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Paid media</span><small id="badge-paidmedia" class="badge" hidden></small></a>
+        <a href="#/analizador" class="menu-item menu-sub" data-ir="analizador"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/><path d="m8.5 11.5 1.8 1.8 3.4-3.8"/></svg><span>Analizador de anuncios</span></a>
         <a href="#/analitica" class="menu-item" data-ir="analitica"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 17v-3M12 17v-6M15 17v-2"/></svg><span>Analítica</span></a>
         <a href="#/cuentas" class="menu-item" data-ir="cuentas"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M15.8 14.6a4.4 4.4 0 0 1 5 4.4"/></svg><span>Cuentas</span></a>
         <span class="menu-grupo">Herramientas</span>
@@ -639,9 +640,9 @@
           </div>
         </div>
         <div class="tablero tablero-seo">
-          <div class="panel az-lista-caja">
+          <div class="panel an-lista-caja">
             <div class="ag-cabeza"><h2>Clientes</h2><span class="tb-hora" id="seo-n"></span></div>
-            <div id="seo-lista" class="az-lista"></div>
+            <div id="seo-lista" class="an-lista"></div>
           </div>
           <div class="seo-centro">
             <div class="panel seo-sitio">
@@ -679,7 +680,7 @@
               <div class="panel">
                 <div class="ag-cabeza"><h2>De dónde llegan las visitas</h2><span class="tb-hora">Analytics · 28 días</span></div>
                 <div id="seo-canales" class="seo-canales"></div>
-                <div id="seo-bajaz-caja" hidden>
+                <div id="seo-bajan-caja" hidden>
                   <h3 class="seo-sub">Páginas que perdieron visitas de Google</h3>
                   <ul class="seo-tabla" id="seo-bajan"></ul>
                 </div>
@@ -703,7 +704,6 @@
             <button type="button" class="tb-link" data-abrir-meta title="Facebook, Instagram y anuncios de tus clientes">Meta</button>
             <button type="button" class="tb-link" data-fi-ir="#pm-form">+ Resultados</button>
             <button type="button" class="tb-link pm-crear" id="pm-crear" hidden>+ Crear campaña</button>
-            <button type="button" class="tb-link pm-crear" id="pm-analizar" hidden title="Califica un anuncio del 1 al 5 y te dice qué corregir">Analizar anuncio</button>
             <button type="button" class="ag-agregar" data-pedir="¿Cómo van los anuncios de mis clientes este mes? Empieza por las campañas que gastan sin resultados, luego dime cuánto le cuesta cada contacto a cada cliente, quién vende más de lo que invierte y qué harías tú.">Resumen con DELTA</button>
           </div>
         </div>
@@ -724,10 +724,6 @@
             </div>
           </div>
           <div class="pg-col fi-col-2">
-            <div class="panel az-lista-caja" id="az-lista-caja" hidden>
-              <div class="ag-cabeza"><h2>Anuncios analizados</h2><span class="tb-hora" id="az-lista-n"></span></div>
-              <ul id="az-lista" class="az-lista"></ul>
-            </div>
             <div class="panel pm-mias" id="pm-mias-caja" hidden>
               <div class="ag-cabeza"><h2>Campañas hechas con DELTA</h2><span class="tb-hora" id="pm-mias-n"></span></div>
               <ul id="pm-mias" class="pm-avisos"></ul>
@@ -762,6 +758,29 @@
             </div>
           </div>
           <p class="tenue chico tb-nota">DELTA nunca enciende, pausa ni cambia una campaña por su cuenta: solo cuando tú tocas el botón y lo confirmas. Las campañas que arma DELTA se suben a Meta en pausa. Los números de Meta se actualizan solos cada 6 horas. Dile a DELTA: "Clínica Sonrisa vendió 40 mil este mes por los anuncios".</p>
+        </div>
+      </section>
+
+      <!-- Analizador de anuncios: califica imagen o video del 1 al 5 y dice qué corregir -->
+      <section class="seccion analizador" data-seccion="analizador">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Analizador de anuncios</h1>
+          <div class="ag-botones">
+            <select id="az-filtro" class="az-filtro" aria-label="Filtrar por cliente"><option value="">Todos los clientes</option></select>
+            <button type="button" class="ag-agregar" id="az-nuevo">+ Analizar anuncio</button>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <p id="az-aviso-sec" class="cp-aviso" hidden></p>
+          <button type="button" class="panel az-invita" id="az-invita">
+            <b>Sube un anuncio y DELTA te dice si vende</b>
+            <small class="tenue">Imagen o video, tuyo, de un cliente o de la competencia. Lo califica del 1 al 5 en gancho, mensaje, oferta, llamada a la acción y confianza, y te da qué corregir, ganchos nuevos y el texto mejorado.</small>
+          </button>
+          <div class="panel">
+            <div class="ag-cabeza"><h2>Anuncios analizados</h2><span class="tb-hora" id="az-lista-n"></span></div>
+            <ul id="az-lista" class="az-lista az-rejilla-lista"></ul>
+          </div>
+          <p class="tenue chico tb-nota">DELTA solo califica: no publica ni cambia nada en Meta. En los videos mira varios momentos y, si la voz de DELTA está configurada, también oye lo que se dice.</p>
         </div>
       </section>
 
