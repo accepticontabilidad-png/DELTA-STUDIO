@@ -1729,6 +1729,18 @@ export function iniciarAgencia(h) {
     if (!esVideo && !esImagen) { mensajeAn("Sube una imagen (JPG, PNG) o un video (MP4, MOV)."); return; }
     $("#az-vista").innerHTML = `<span class="tenue">Preparando…</span>`;
     const nombre = file.name.replace(/\.[^.]+$/, "").slice(0, 120);
+    // Se copia el archivo a la memoria de una vez: si está en iCloud/Drive sin descargar o cambia mientras
+    // se sube, Chrome no lo puede leer y solo dice "Failed to fetch". Así se detecta aquí y con un aviso claro.
+    if (esVideo && file.size <= (infoAn?.max_subida_mb || 400) * 1048576) {
+      try {
+        file = new File([await file.arrayBuffer()], file.name, { type: file.type || "video/mp4" });
+      } catch {
+        anArchivo = null;
+        vistaVacia();
+        mensajeAn("No pude leer ese archivo de tu computadora. Si está en iCloud, Google Drive o se estaba descargando, guárdalo primero en el Escritorio y vuelve a subirlo.");
+        return;
+      }
+    }
     try {
       const listo = esVideo ? await prepararVideo(file) : await prepararImagen(file);
       anArchivo = { ...listo, nombre, file };
@@ -1748,8 +1760,14 @@ export function iniciarAgencia(h) {
   }
 
   // Manda el video al servidor (ffmpeg) para sacar cuadros y/o lo que se dice.
+  // "Failed to fetch" y parecidos vienen en inglés del navegador: se dicen en español.
+  const RED = "Se cortó la conexión con DELTA mientras enviaba el anuncio. Revisa tu internet y vuelve a intentarlo.";
+  const enEspanol = (e) => (/failed to fetch|networkerror|load failed|network request failed|network connection was lost/i.test(e?.message || "") ? new Error(RED) : e);
+
   async function videoEnServidor(file, { cuadros }) {
-    const r = await fetch(`/api/analisis/video${cuadros ? "" : "?cuadros=0"}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Delta": "1" }, body: file });
+    const subir = () => fetch(`/api/analisis/video${cuadros ? "" : "?cuadros=0"}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Delta": "1" }, body: file });
+    let r;
+    try { r = await subir(); } catch { try { r = await subir(); } catch (e) { throw enEspanol(e); } } // un reintento si se corta
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "No pude abrir ese video");
     return d;
@@ -1806,7 +1824,7 @@ export function iniciarAgencia(h) {
     } catch (e) {
       carga.parar();
       pasoAn(1);
-      mensajeAn(e.message);
+      mensajeAn(enEspanol(e).message);
     }
   }
 
