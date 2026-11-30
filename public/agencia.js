@@ -1945,6 +1945,173 @@ export function iniciarAgencia(h) {
   $("#az-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
 
   // =====================================================================
+  //  RADAR DE COMPETENCIA: anuncios de la competencia con 90+ días pagándose y por qué funcionan
+  // =====================================================================
+  let clienteRd = guardado.get("delta_rd_cliente") || "";
+  let vistaRd = "tablero";
+  let ultimoRd = null;
+  let relojRd = null;
+  const PLAT_RD = { facebook: "Facebook", instagram: "Instagram", messenger: "Messenger", audience_network: "Audience Network", whatsapp: "WhatsApp", threads: "Threads" };
+  const FORMATO_RD = { video: "Video", carrusel: "Carrusel", imagen: "Imagen" };
+
+  async function cargarRadar() {
+    if (h.esEquipo?.()) return;
+    if (!clientesFi.length) await prepararFinanzas();
+    const activos = clientesFi.filter((c) => c.estado !== "terminado");
+    if (!activos.some((c) => String(c.id) === String(clienteRd))) clienteRd = activos[0] ? String(activos[0].id) : "";
+    $("#rd-cliente").innerHTML = activos.map((c) => `<option value="${c.id}" ${String(c.id) === clienteRd ? "selected" : ""}>${esc(c.nombre)}</option>`).join("") || `<option value="">Primero da de alta un cliente</option>`;
+    let r;
+    try { r = await api(`/radar${clienteRd ? `?cliente=${encodeURIComponent(clienteRd)}` : ""}`); }
+    catch (e) { $("#rd-aviso").textContent = e.message; $("#rd-aviso").hidden = false; return; }
+    ultimoRd = r;
+    pintarRadar(r);
+  }
+
+  function pintarRadar(r) {
+    const avisos = [];
+    if (!r.apify) avisos.push("Para buscar falta la llave de Apify: en Railway abre el servicio DELTA-STUDIO → Variables → New Variable, nombre APIFY_TOKEN y pega tu llave (la sacas en apify.com → Settings → API & Integrations). Railway reinicia DELTA solo.");
+    if (!r.claude) avisos.push("Falta la llave de Claude en Railway: los anuncios se guardan, pero sin la explicación de por qué funcionan.");
+    $("#rd-aviso").innerHTML = avisos.map(esc).join("<br>");
+    $("#rd-aviso").hidden = !avisos.length;
+    $("#rd-costo").textContent = Number(r.costo_aprox_usd || 0.15).toFixed(2);
+    $("#rd-cliente-nombre").textContent = r.cliente?.nombre || "tu cliente";
+    const comp = r.competidores || [];
+    $("#rd-comp-n").textContent = comp.length ? `${comp.length} de ${r.max_competidores}` : "";
+    $("#rd-comp").innerHTML = comp.length
+      ? comp.map((c) => `<span class="te-chip rd-chip">${c.tipo === "pagina" ? enlaceExt(c.fuente, esc(nombreFuente(c.fuente))) : `“${esc(c.fuente)}”`}<button type="button" class="rd-quitar" data-rd-quitar="${c.id}" aria-label="Quitar ${esc(c.fuente)}">×</button></span>`).join("")
+      : `<span class="tenue">Todavía no hay competidores. Agrega 2 o 3 para empezar.</span>`;
+    $("#rd-form-comp").hidden = comp.length >= (r.max_competidores || 8);
+
+    // Estado de la búsqueda
+    const u = r.ultima;
+    const busy = u && (u.estado === "buscando" || u.estado === "analizando");
+    $("#rd-buscar").disabled = Boolean(busy) || !r.cliente;
+    $("#rd-buscar").textContent = busy ? "Buscando…" : "Buscar ahora";
+    const est = $("#rd-estado");
+    if (!u) { est.hidden = true; }
+    else if (busy) {
+      est.hidden = false;
+      est.className = "panel rd-estado trabajando";
+      est.innerHTML = `<div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><div><b>${u.estado === "buscando" ? "Buscando en la Biblioteca de anuncios de Meta…" : "DELTA está viendo por qué funcionan…"}</b><small class="tenue">Tarda de 2 a 6 minutos. Puedes irte a otra pantalla: aquí aparecen solos.</small></div>`;
+    } else if (u.estado === "error") {
+      est.hidden = false;
+      est.className = "panel rd-estado error";
+      est.innerHTML = `<b>La última búsqueda no se pudo hacer</b><small>${esc(u.error || "")}</small>`;
+    } else {
+      est.hidden = false;
+      est.className = "panel rd-estado";
+      est.innerHTML = `<b>${u.aprobados ? `${u.aprobados} anuncio${u.aprobados === 1 ? "" : "s"} con ${r.dias_minimos}+ días activos` : `Ningún anuncio lleva ${r.dias_minimos}+ días activo`}</b><small class="tenue">Última búsqueda: ${esc(fechaCorta(u.terminado || u.creado))} · revisó ${Number(u.encontrados || 0)} anuncios${u.costo_usd ? ` · costó ${Number(u.costo_usd).toFixed(2)} USD en Apify` : ""}${!u.aprobados ? ". Prueba con más competidores o con un tema más amplio." : ""}</small>`;
+    }
+    clearTimeout(relojRd);
+    if (busy) relojRd = setTimeout(() => { if (location.hash === "#/radar") cargarRadar().catch(() => {}); }, 10e3);
+
+    // Lo que se repite
+    const p = r.patrones;
+    $("#rd-patrones").hidden = !p;
+    if (p) {
+      $("#rd-patrones").innerHTML = `<div class="ag-cabeza"><h2>Lo que le funciona a la competencia</h2></div>
+        <p class="rd-resumen">${esc(p.resumen)}</p>
+        ${p.repetir?.length ? `<ul class="rd-repetir">${p.repetir.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${p.hueco ? `<div class="rd-hueco"><small>El hueco que nadie aprovecha</small><p>${esc(p.hueco)}</p></div>` : ""}`;
+    }
+
+    // Tarjetas
+    const tab = r.tablero || [], enc = r.encontrados || [];
+    $("#rd-n-tablero").textContent = tab.length || "";
+    $("#rd-n-encontrados").textContent = enc.length || "";
+    document.querySelectorAll("[data-rd-vista]").forEach((b) => b.classList.toggle("activa", b.dataset.rdVista === vistaRd));
+    const lista = vistaRd === "tablero" ? tab : enc;
+    $("#rd-anuncios").innerHTML = lista.length ? lista.map(tarjetaRd).join("")
+      : `<p class="pg-vacio rd-vacio">${vistaRd === "tablero"
+        ? (enc.length ? "Tu tablero está vacío. En “Encontrados” toca “Guardar en tablero” en los que quieras tener a la mano." : "Aquí se guardan los anuncios de la competencia que quieras tener a la mano. Agrega competidores y toca “Buscar ahora”.")
+        : "Todavía no hay anuncios encontrados. Agrega competidores y toca “Buscar ahora”."}</p>`;
+  }
+
+  function nombreFuente(url) {
+    try {
+      const u = new URL(url);
+      const id = u.searchParams.get("view_all_page_id") || u.searchParams.get("id");
+      if (u.pathname.startsWith("/ads/library")) return u.searchParams.get("q") || (id ? `Página ${id}` : "Biblioteca de anuncios");
+      return decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || u.hostname);
+    } catch { return url; }
+  }
+
+  function tarjetaRd(a) {
+    const x = a.analisis || {};
+    const plats = (a.plataformas || []).map((p) => PLAT_RD[p] || p).join(", ");
+    const nivel = a.dias >= 180 ? "verde" : "amarillo"; // 180+ días: anuncio probadísimo
+    return `<article class="rd-card" data-rd="${a.id}">
+      <div class="rd-media">
+        ${a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="Anuncio de ${esc(a.pagina)}" loading="lazy" />` : `<span class="tenue">Sin imagen</span>`}
+        ${a.formato === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}
+        <span class="rd-dias n-${nivel}">${Number(a.dias)} días</span>
+      </div>
+      <div class="rd-cuerpo">
+        <div class="rd-quien"><b>${esc(a.pagina)}</b><small class="tenue">${esc([FORMATO_RD[a.formato] || "", a.variantes > 1 ? `${a.variantes} versiones` : "", plats].filter(Boolean).join(" · "))}</small></div>
+        ${x.por_que_funciona ? `<div class="rd-porque"><small>Por qué funciona</small><p>${esc(x.por_que_funciona)}</p></div>` : `<p class="tenue chico">DELTA todavía no lo explica.</p>`}
+        ${x.idea_para_cliente ? `<div class="rd-idea"><small>Idea para tu cliente</small><p>${esc(x.idea_para_cliente)}</p></div>` : ""}
+        <details class="rd-mas">
+          <summary>Ver gancho, oferta y texto</summary>
+          ${x.gancho ? `<p><b>Gancho:</b> ${esc(x.gancho)}</p>` : ""}
+          ${x.angulo ? `<p><b>Ángulo:</b> ${esc(x.angulo)}</p>` : ""}
+          ${x.oferta ? `<p><b>Oferta:</b> ${esc(x.oferta)}</p>` : ""}
+          ${a.titulo ? `<p><b>Título:</b> ${esc(a.titulo)}</p>` : ""}
+          ${a.texto ? `<p class="rd-texto">${esc(a.texto)}</p>` : ""}
+          ${a.cta ? `<p><b>Botón:</b> ${esc(a.cta)}</p>` : ""}
+          <p class="tenue chico">Activo desde el ${esc(fechaCorta(a.inicio))}.</p>
+        </details>
+        <div class="rd-acciones">
+          <button type="button" class="${a.guardado ? "tb-link" : "ag-agregar"}" data-rd-guardar="${a.guardado ? 0 : 1}">${a.guardado ? "Quitar del tablero" : "Guardar en tablero"}</button>
+          ${enlaceExt(a.biblioteca_url, "Ver en Meta ↗", "tb-link")}
+          <button type="button" class="fi-quitar" data-rd-borrar>Borrar</button>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  $("#rd-cliente").addEventListener("change", (e) => { clienteRd = e.target.value; guardado.set("delta_rd_cliente", clienteRd); cargarRadar().catch((err) => avisar(err.message)); });
+  $("#rd-form-comp").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = $("#rd-fuente").value.trim();
+    if (!v || !clienteRd) return;
+    try { await api("/radar/competidores", { method: "POST", body: { cliente: clienteRd, fuente: v } }); $("#rd-fuente").value = ""; await cargarRadar(); }
+    catch (err) { avisar(err.message); }
+  });
+  $("#rd-comp").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-rd-quitar]");
+    if (!b) return;
+    try { await api(`/radar/competidores/${b.dataset.rdQuitar}`, { method: "DELETE" }); await cargarRadar(); } catch (err) { avisar(err.message); }
+  });
+  $("#rd-buscar").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    if (!clienteRd) return;
+    b.disabled = true;
+    try { await api("/radar/buscar", { method: "POST", body: { cliente: clienteRd } }); vistaRd = "encontrados"; }
+    catch (err) { avisar(err.message); }
+    await cargarRadar().catch(() => {});
+  });
+  document.querySelector(".rd-pestanas").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rd-vista]");
+    if (!b || !ultimoRd) return;
+    vistaRd = b.dataset.rdVista;
+    pintarRadar(ultimoRd);
+  });
+  $("#rd-anuncios").addEventListener("click", async (e) => {
+    const card = e.target.closest("[data-rd]");
+    if (!card) return;
+    const g = e.target.closest("[data-rd-guardar]");
+    const borrar = e.target.closest("[data-rd-borrar]");
+    try {
+      if (g) { await api(`/radar/anuncios/${card.dataset.rd}/tablero`, { method: "PUT", body: { guardado: g.dataset.rdGuardar === "1" } }); await cargarRadar(); }
+      else if (borrar) {
+        if (!borrar.classList.contains("seguro")) { borrar.classList.add("seguro"); borrar.textContent = "¿Seguro?"; return; }
+        await api(`/radar/anuncios/${card.dataset.rd}`, { method: "DELETE" });
+        await cargarRadar();
+      }
+    } catch (err) { avisar(err.message); }
+  });
+
+  // =====================================================================
   //  TENDENCIAS
   // =====================================================================
   let ultimaTe = null;
@@ -3624,5 +3791,5 @@ export function iniciarAgencia(h) {
     } catch (err) { avisar(err.message); }
   });
 
-  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarAnalizador: () => prepararFinanzas().then(cargarAnalisis), cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
+  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarAnalizador: () => prepararFinanzas().then(cargarAnalisis), cargarRadar, cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
 }

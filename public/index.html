@@ -93,6 +93,7 @@
         <a href="#/seo" class="menu-item" data-ir="seo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>SEO y web</span><small id="badge-seo" class="badge" hidden></small></a>
         <a href="#/paidmedia" class="menu-item" data-ir="paidmedia"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Paid media</span><small id="badge-paidmedia" class="badge" hidden></small></a>
         <a href="#/analizador" class="menu-item menu-sub" data-ir="analizador"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/><path d="m8.5 11.5 1.8 1.8 3.4-3.8"/></svg><span>Analizador de anuncios</span></a>
+        <a href="#/radar" class="menu-item menu-sub" data-ir="radar"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18.5 5.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>Radar de competencia</span></a>
         <a href="#/analitica" class="menu-item" data-ir="analitica"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 17v-3M12 17v-6M15 17v-2"/></svg><span>Analítica</span></a>
         <a href="#/cuentas" class="menu-item" data-ir="cuentas"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M15.8 14.6a4.4 4.4 0 0 1 5 4.4"/></svg><span>Cuentas</span></a>
         <span class="menu-grupo">Herramientas</span>
@@ -781,6 +782,41 @@
             <ul id="az-lista" class="az-lista az-rejilla-lista"></ul>
           </div>
           <p class="tenue chico tb-nota">DELTA solo califica: no publica ni cambia nada en Meta. En los videos mira varios momentos y, si la voz de DELTA está configurada, también oye lo que se dice.</p>
+        </div>
+      </section>
+
+      <!-- Radar de competencia: anuncios de la competencia con 90+ días pagándose y por qué funcionan -->
+      <section class="seccion radar" data-seccion="radar">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Radar de competencia</h1>
+          <div class="ag-botones">
+            <select id="rd-cliente" class="az-filtro" aria-label="Cliente"></select>
+            <button type="button" class="ag-agregar" id="rd-buscar">Buscar ahora</button>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <p id="rd-aviso" class="cp-aviso" hidden></p>
+          <div class="panel rd-estado" id="rd-estado" hidden></div>
+          <div class="panel">
+            <div class="ag-cabeza"><h2>Competencia de <span id="rd-cliente-nombre"></span></h2><span class="tb-hora" id="rd-comp-n"></span></div>
+            <div class="te-chips rd-chips" id="rd-comp"></div>
+            <form class="rd-agregar" id="rd-form-comp">
+              <input id="rd-fuente" type="text" maxlength="400" placeholder="Link de Facebook, nombre o tema (ej. dentista Puebla)" aria-label="Competidor" />
+              <button type="submit" class="tb-link">Agregar</button>
+            </form>
+            <small class="tenue rd-ayuda">Lo más preciso es el link de su página de Facebook. Con un nombre o un tema, DELTA busca en México todos los anuncios que lo mencionan.</small>
+          </div>
+          <div class="panel rd-patrones" id="rd-patrones" hidden></div>
+          <div class="panel">
+            <div class="ag-cabeza">
+              <div class="rd-pestanas" role="tablist">
+                <button type="button" class="rd-pestana activa" data-rd-vista="tablero" role="tab">Tablero <small id="rd-n-tablero"></small></button>
+                <button type="button" class="rd-pestana" data-rd-vista="encontrados" role="tab">Encontrados <small id="rd-n-encontrados"></small></button>
+              </div>
+            </div>
+            <div class="rd-rejilla" id="rd-anuncios"></div>
+          </div>
+          <p class="tenue chico tb-nota">DELTA solo lee la Biblioteca de anuncios pública de Meta: no publica ni toca nada. Si un anuncio lleva 90 días o más prendido es porque le deja dinero a quien lo paga. Cada búsqueda cuesta unos centavos de dólar en Apify (≈ <span id="rd-costo">0.15</span> USD por competidor).</p>
         </div>
       </section>
 
