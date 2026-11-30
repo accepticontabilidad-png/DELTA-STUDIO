@@ -28,6 +28,7 @@ import * as campanas from "./campanas.js";
 import * as analizador from "./analizador.js";
 import * as video from "./video.js";
 import * as radar from "./radar.js";
+import * as virales from "./virales.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
 import * as tendencias from "./tendencias.js";
@@ -555,6 +556,19 @@ api.get("/radar/anuncios/:id/miniatura", (req, res) => {
   if (!p) return res.status(404).end();
   res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
 });
+// Laboratorio de virales (solo el dueño): link de un reel/TikTok/YouTube viral → patrón y guion o carrusel para un cliente.
+api.get("/virales", envolver((req) => ({ ...virales.estado(), virales: virales.listar({ cliente: req.query.cliente || undefined }) })));
+api.post("/virales", envolver((req) => virales.crear(req.body || {})));
+api.get("/virales/:id", envolver((req) => virales.obtener(req.params.id) || Promise.reject(new Error("Ese viral ya no está"))));
+api.post("/virales/:id/recrear", envolver((req) => virales.recrear(req.params.id, req.body || {})));
+api.post("/virales/:id/reintentar", envolver((req) => virales.reintentar(req.params.id)));
+api.post("/virales/:id/contenido", envolver((req) => virales.mandarAContenido(req.params.id, req.body || {})));
+api.delete("/virales/:id", envolver((req) => virales.borrar(req.params.id)));
+api.get("/virales/:id/miniatura", (req, res) => {
+  const p = virales.miniatura(req.params.id);
+  if (!p) return res.status(404).end();
+  res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
+});
 api.post("/cobros", envolver((req) => finanzas.registrarCobro(req.body || {})));
 api.patch("/cobros/:id", envolver((req) => {
   const b = req.body || {};
@@ -694,6 +708,7 @@ app.listen(PUERTO, () => {
   seo.iniciarSeo();
   crm.iniciarCrm();
   radar.iniciarRadar();
+  virales.iniciarVirales();
   // Kommo, GoHighLevel y Pancake de los clientes: cada hora (solo lectura)
   setTimeout(() => crmExternos.sincronizarTodas().catch(() => {}), 120e3);
   setInterval(() => crmExternos.sincronizarTodas().catch(() => {}), 3600e3);
