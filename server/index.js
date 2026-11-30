@@ -514,6 +514,7 @@ api.post(
 );
 api.get("/analisis/:id", envolver((req) => analizador.obtener(req.params.id) || Promise.reject(new Error("No existe ese análisis"))));
 api.delete("/analisis/:id", envolver((req) => analizador.borrar(req.params.id)));
+api.post("/analisis/:id/reporte", envolver((req) => analizador.reporte(req.params.id, req.body || {})));
 api.get("/analisis/:id/miniatura", (req, res) => {
   const p = analizador.miniatura(req.params.id);
   if (!p) return res.status(404).end();
