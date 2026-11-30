@@ -202,6 +202,8 @@ export function leerPublicacion(plataforma, it) {
       musica: texto([it.musicInfo?.song_name, it.musicInfo?.artist_name].filter(Boolean).join(" · "), 160),
       link: it.url || null,
       video_url: it.videoUrl || null,
+      // Instagram a veces da el video sin sonido (DASH) y el audio aparte.
+      audio_url: it.audioUrl || null,
       fotos: fotos.slice(0, MAX_FOTOS),
       portada: it.displayUrl || null,
       subtitulos: "",
@@ -350,6 +352,16 @@ async function sacarMedios(d) {
       } finally {
         fs.rmSync(ruta, { force: true });
       }
+    }
+  }
+  // Instagram: si el video vino sin sonido, el audio viene aparte (M4A).
+  if (!transcripcion && !d.subtitulos && d.audio_url && (transcribirFalso || voz.estadoVoz().oido)) {
+    const audio = await bajar(d.audio_url, 24 * 1024 * 1024);
+    if (audio) {
+      try {
+        transcripcion = (transcribirFalso ? await transcribirFalso(audio) : (await voz.transcribir(audio)).texto) || "";
+        if (transcripcion) como = "audio";
+      } catch (e) { console.error("[virales] transcribir audio", e.message); }
     }
   }
   if (!imagenes.length) {
@@ -686,7 +698,7 @@ export function procesar(id, { cada = 4e3, maximo = 6 * 60e3 } = {}) {
         miniatura = crypto.randomBytes(12).toString("hex") + EXT[m.imagenes[0].mime];
         fs.writeFileSync(path.join(CARPETA, miniatura), m.imagenes[0].buf, { mode: 0o600 });
       }
-      const { video_url, fotos, portada, subtitulos, subtitulos_url, ...guardar } = d;
+      const { video_url, audio_url, fotos, portada, subtitulos, subtitulos_url, ...guardar } = d;
       const met = metricas(d);
       db.prepare("UPDATE virales SET datos = ?, transcripcion = ?, miniatura = ? WHERE id = ?")
         .run(JSON.stringify({ ...guardar, metricas: met, transcripcion_de: m.como || null, imagenes: m.imagenes.length }), m.transcripcion || null, miniatura, id);
