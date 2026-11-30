@@ -2362,3 +2362,72 @@ html[data-mood="dia"] .cp-img { background: rgba(255,255,255,.7); }
 html[data-mood="dia"] .cp-aviso { background: rgba(255,190,40,.16); }
 html[data-mood="dia"] .cp-rapidos button, html[data-mood="dia"] .pm-camp-acciones button { color: var(--cian); background: rgba(255,255,255,.7); }
 html[data-mood="dia"] #cp-siguiente.seguro, html[data-mood="dia"] #pr-guardar.seguro, html[data-mood="dia"] .pm-camp-acciones button.seguro { color: #8a5a00; }
+
+/* ---------- Analizador de anuncios (Paid media) ---------- */
+.az-dialogo { width: min(900px, calc(100% - 32px)); }
+.az-dialogo h3 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--tenue); margin: 16px 0 8px; font-weight: 600; }
+.dialogo label.az-soltar { display: block; margin: 0 0 4px; cursor: pointer; }
+.az-soltar input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.az-vista { position: relative; min-height: 180px; max-height: 340px; border-radius: 14px; border: 1.5px dashed var(--borde); display: grid; place-items: center; text-align: center; overflow: hidden; background: rgba(8,5,24,.4); color: var(--texto); }
+.az-vista span { display: grid; gap: 6px; padding: 20px; }
+.az-vista b { font-size: 15px; font-weight: 600; }
+.az-vista img { max-width: 100%; max-height: 340px; object-fit: contain; display: block; }
+.az-vista .az-vista-pie { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px; background: rgba(8,5,24,.72); color: #fff; font-size: 12px; }
+.az-soltar:hover .az-vista, .az-soltar.encima .az-vista { border-color: var(--lila); background: var(--cian-suave); }
+.az-video-oculto { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.az-cabeza { display: flex; gap: 16px; align-items: center; padding: 4px 0 8px; }
+.az-mini { width: 120px; flex: none; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden; background: rgba(8,5,24,.4); }
+.az-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.az-total { display: grid; gap: 4px; min-width: 0; }
+.az-nota { display: flex; align-items: baseline; gap: 6px; }
+.az-nota b { font-size: 44px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.az-nota small { color: var(--tenue); font-size: 14px; }
+.az-total p { margin: 0; font-size: 15px; line-height: 1.45; }
+.az-dims { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.az-dim { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 12px; border: 1px solid var(--borde); }
+.az-dim-nombre { font-size: 12.5px; font-weight: 600; }
+.az-dim small { font-size: 12.5px; line-height: 1.4; color: var(--texto); }
+.az-pips { display: flex; gap: 4px; }
+.az-pips i { width: 14px; height: 6px; border-radius: 3px; background: rgba(149,144,192,.25); }
+.az-pips.n-verde i.si { background: var(--verde); } .az-pips.n-amarillo i.si { background: var(--amarillo); } .az-pips.n-rojo i.si { background: var(--rojo); }
+.az-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.az-corregir { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.az-corregir li { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--cian-suave); }
+.az-corregir b { font-size: 14px; }
+.az-corregir small { font-size: 13.5px; line-height: 1.45; color: var(--texto); }
+.az-prio { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tenue); }
+.az-prio.p-alta { color: var(--rojo); } .az-prio.p-media { color: var(--amarillo); }
+.az-bueno, .az-riesgos, .az-ganchos { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.45; }
+.az-riesgos li::marker { color: var(--amarillo); }
+.az-bueno li::marker { color: var(--verde); }
+.az-ganchos li { font-weight: 600; }
+.az-p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.az-mejorado { position: relative; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--borde); margin-bottom: 8px; }
+.az-mejorado p { margin: 0 0 6px; white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; }
+.az-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.az-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(8,5,24,.4); cursor: pointer; }
+.az-item:hover { background: var(--cian-suave); }
+.az-item-img { position: relative; width: 48px; height: 48px; flex: none; border-radius: 8px; overflow: hidden; background: rgba(149,144,192,.2); }
+.az-item-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.az-play { position: absolute; inset: auto 3px 3px auto; font-size: 10px; font-style: normal; color: #fff; text-shadow: 0 0 3px #000; }
+.az-item .pg-linea-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.az-item .pg-linea-txt b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-item .pg-linea-txt small { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-chip { flex: none; min-width: 38px; text-align: center; padding: 4px 8px; border-radius: 999px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+.az-chip.n-verde { background: rgba(79,227,176,.14); color: var(--verde); }
+.az-chip.n-amarillo { background: rgba(255,207,92,.16); color: var(--amarillo); }
+.az-chip.n-rojo { background: rgba(255,90,122,.16); color: var(--rojo); }
+#az-borrar.seguro { border-color: rgba(255,90,122,.7); }
+@media (max-width: 720px) {
+  .az-dims { grid-template-columns: 1fr 1fr; }
+  .az-rejilla { grid-template-columns: 1fr; gap: 0; }
+  .az-cabeza { align-items: flex-start; }
+  .az-mini { width: 84px; }
+  .az-nota b { font-size: 36px; }
+}
+html[data-mood="dia"] .az-vista, html[data-mood="dia"] .az-mini, html[data-mood="dia"] .az-item { background: rgba(255,255,255,.75); }
+html[data-mood="dia"] .az-item:hover { background: rgba(106,76,240,.10); }
+html[data-mood="dia"] .az-pips i { background: rgba(76,69,119,.18); }
+html[data-mood="dia"] .az-chip.n-verde { background: rgba(15,154,114,.12); }
+html[data-mood="dia"] .az-chip.n-amarillo { background: rgba(168,100,0,.12); }
+html[data-mood="dia"] .az-chip.n-rojo { background: rgba(217,58,92,.12); }
