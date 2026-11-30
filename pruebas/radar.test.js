@@ -164,3 +164,10 @@ test("máximo de competidores y quitar", () => {
   const [x] = radar.competidores(id);
   assert.equal(radar.quitarCompetidor(x.id).length, radar.MAX_COMPETIDORES - 1);
 });
+
+test("reconoce una llave de Apify mal pegada", () => {
+  assert.equal(radar.llaveRara("apify_api_fpHt...p4Jz"), true, "la versión con puntos que se ve en pantalla");
+  assert.equal(radar.llaveRara("apify_api_ abc"), true);
+  assert.equal(radar.llaveRara("apify_api_" + "a1B2".repeat(9)), false);
+  assert.equal(radar.llaveRara(""), false, "sin llave es otro aviso");
+});

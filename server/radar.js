@@ -90,7 +90,10 @@ export const _dePrueba = ({ apify, explicar, bajar } = {}) => { apifyFalso = api
 
 const json = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } };
 const texto = (x, max) => String(x ?? "").replace(/\s+\n/g, "\n").trim().slice(0, max);
-const token = () => process.env.APIFY_TOKEN || process.env.APIFY_API_TOKEN || "";
+const token = () => String(process.env.APIFY_TOKEN || process.env.APIFY_API_TOKEN || "").trim();
+/** Una llave de Apify completa es "apify_api_" + unas 36 letras y números, sin espacios ni puntos. */
+export const llaveRara = (t = token()) => Boolean(t) && !/^apify_api_[A-Za-z0-9]{20,}$/.test(t);
+const AVISO_LLAVE_RARA = "La llave de Apify que está en Railway está incompleta o mal pegada (debe empezar con apify_api_ y no llevar puntos ni espacios). Cópiala de nuevo completa en Apify → Settings → API & Integrations y reemplázala en Railway (APIFY_TOKEN).";
 const ahora = () => new Date().toISOString();
 
 // =====================================================================
@@ -162,7 +165,7 @@ async function llamarApify(ruta, opciones = {}) {
   if (!r.ok) {
     const tipo = cuerpo?.error?.type || "";
     console.error("[radar] apify", r.status, tipo, cuerpo?.error?.message);
-    if (r.status === 401) throw new Error("La llave de Apify no es válida. Revísala en Railway (APIFY_TOKEN).");
+    if (r.status === 401) throw new Error(llaveRara() ? AVISO_LLAVE_RARA : "Apify no reconoce la llave que está en Railway (APIFY_TOKEN). Si la cambiaste en Apify, cópiala de nuevo y reemplázala en Railway.");
     if (r.status === 402 || /usage|credit|limit|payment/i.test(tipo)) throw new Error("Tu cuenta de Apify se quedó sin crédito. Recárgala en apify.com → Billing y vuelve a buscar.");
     throw new Error("Apify no respondió bien. Intenta en unos minutos.");
   }
@@ -382,6 +385,7 @@ const enCurso = new Set();
 export async function buscar({ cliente }) {
   const c = agencia.clienteRequerido(cliente);
   if (!token() && !apifyFalso) throw new Error("Falta la llave de Apify. Ponla en Railway → DELTA-STUDIO → Variables con el nombre APIFY_TOKEN.");
+  if (!apifyFalso && llaveRara()) throw new Error(AVISO_LLAVE_RARA);
   const fuentes = competidores(c.id).map((f) => f.fuente);
   if (!fuentes.length) throw new Error("Primero agrega a la competencia de este cliente (su página de Facebook o su nombre).");
   const pendiente = db.prepare("SELECT id FROM radar_busquedas WHERE cliente_id = ? AND estado IN ('buscando','analizando')").get(c.id);
@@ -616,6 +620,7 @@ export function resumen(cliente, limite = 6) {
 
 export const estado = () => ({
   apify: Boolean(token() || apifyFalso),
+  apify_llave_rara: !apifyFalso && llaveRara(),
   claude: Boolean(process.env.ANTHROPIC_API_KEY || explicarFalso),
   dias_minimos: DIAS_MINIMOS,
   max_competidores: MAX_COMPETIDORES,
