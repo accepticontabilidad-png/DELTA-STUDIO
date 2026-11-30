@@ -25,6 +25,7 @@ import * as finanzas from "./finanzas.js";
 import * as paidmedia from "./paidmedia.js";
 import * as campanas from "./campanas.js";
 import * as analizador from "./analizador.js";
+import * as radar from "./radar.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
 import * as tendencias from "./tendencias.js";
@@ -520,6 +521,18 @@ api.get("/analisis/:id/miniatura", (req, res) => {
   if (!p) return res.status(404).end();
   res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
 });
+// Radar de competencia (solo el dueño): anuncios de la competencia con 90+ días activos (Apify) y por qué funcionan.
+api.get("/radar", envolver((req) => ({ ...radar.estado(), ...(req.query.cliente ? radar.tablero(req.query.cliente) : {}) })));
+api.post("/radar/competidores", envolver((req) => radar.agregarCompetidor(req.body || {})));
+api.delete("/radar/competidores/:id", envolver((req) => radar.quitarCompetidor(req.params.id)));
+api.post("/radar/buscar", envolver((req) => radar.buscar(req.body || {})));
+api.put("/radar/anuncios/:id/tablero", envolver((req) => radar.guardar(req.params.id, Boolean(req.body?.guardado))));
+api.delete("/radar/anuncios/:id", envolver((req) => radar.borrar(req.params.id)));
+api.get("/radar/anuncios/:id/miniatura", (req, res) => {
+  const p = radar.miniatura(req.params.id);
+  if (!p) return res.status(404).end();
+  res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
+});
 api.post("/cobros", envolver((req) => finanzas.registrarCobro(req.body || {})));
 api.patch("/cobros/:id", envolver((req) => {
   const b = req.body || {};
@@ -658,6 +671,7 @@ app.listen(PUERTO, () => {
   tendencias.iniciarTendencias();
   seo.iniciarSeo();
   crm.iniciarCrm();
+  radar.iniciarRadar();
   // Kommo, GoHighLevel y Pancake de los clientes: cada hora (solo lectura)
   setTimeout(() => crmExternos.sincronizarTodas().catch(() => {}), 120e3);
   setInterval(() => crmExternos.sincronizarTodas().catch(() => {}), 3600e3);
