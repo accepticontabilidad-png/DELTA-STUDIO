@@ -2180,6 +2180,259 @@ export function iniciarAgencia(h) {
   });
 
   // =====================================================================
+  //  LABORATORIO DE VIRALES: link de un viral → patrón y guion o carrusel para un cliente
+  // =====================================================================
+  let infoVl = null;
+  let filtroVl = guardado.get("delta_vl_filtro") || "";
+  let formatoVl = guardado.get("delta_vl_formato") === "carrusel" ? "carrusel" : "guion";
+  let relojVl = null;
+  let errorVl = "";
+  let vlActual = null;     // el viral abierto en el cuadro
+  let tabVl = "guion";
+  let recreandoVl = "";    // formato que DELTA está recreando ahora
+  const PLAT_VL = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
+  const ocupadoVl = (v) => v.estado === "leyendo" || v.estado === "analizando";
+
+  async function cargarVirales() {
+    if (h.esEquipo?.()) return;
+    if (!clientesFi.length) await prepararFinanzas();
+    try { infoVl = await api(`/virales${filtroVl ? `?cliente=${encodeURIComponent(filtroVl)}` : ""}`); }
+    catch (e) { $("#vl-aviso").textContent = e.message; $("#vl-aviso").hidden = false; return; }
+    pintarVirales();
+  }
+
+  function pintarVirales() {
+    const r = infoVl || {};
+    const activos = clientesFi.filter((c) => c.estado !== "terminado");
+    const sel = $("#vl-cliente");
+    const elegido = sel.value || filtroVl || guardado.get("delta_vl_cliente") || "";
+    sel.innerHTML = activos.map((c) => `<option value="${c.id}" ${String(c.id) === String(elegido) ? "selected" : ""}>${esc(c.nombre)}</option>`).join("") || `<option value="">Primero da de alta un cliente</option>`;
+    $("#vl-filtro").innerHTML = `<option value="">Todos los clientes</option>` + activos.map((c) => `<option value="${c.id}" ${String(c.id) === filtroVl ? "selected" : ""}>${esc(c.nombre)}</option>`).join("");
+    document.querySelectorAll("[data-vl-formato]").forEach((b) => { const on = b.dataset.vlFormato === formatoVl; b.classList.toggle("activa", on); b.setAttribute("aria-checked", String(on)); });
+
+    const avisos = [];
+    if (errorVl) avisos.push(errorVl);
+    else if (r.apify_llave_rara) avisos.push("La llave de Apify que está en Railway está incompleta o mal pegada: debe empezar con apify_api_. Cópiala completa en Apify → Settings → API & Integrations y reemplázala en Railway (APIFY_TOKEN).");
+    if (r.apify === false) avisos.push("Para leer los virales falta la llave de Apify: en Railway abre DELTA-STUDIO → Variables → New Variable, nombre APIFY_TOKEN y pega tu llave.");
+    if (r.claude === false) avisos.push("Falta la llave de Claude en Railway (ANTHROPIC_API_KEY) para que DELTA desarme los virales.");
+    $("#vl-aviso").innerHTML = avisos.map(esc).join("<br>");
+    $("#vl-aviso").hidden = !avisos.length;
+
+    const lista = r.virales || [];
+    $("#vl-n").textContent = lista.length ? String(lista.length) : "";
+    $("#vl-lista").innerHTML = lista.length ? lista.map(tarjetaVl).join("")
+      : `<p class="pg-vacio rd-vacio">${filtroVl ? "Todavía no hay virales de este cliente." : "Pega arriba el link de un reel, TikTok o video que se haya hecho viral y DELTA lo convierte en contenido para tu cliente."}</p>`;
+
+    clearTimeout(relojVl);
+    if (lista.some(ocupadoVl)) relojVl = setTimeout(() => { if (location.hash === "#/virales") cargarVirales().catch(() => {}); }, 4e3);
+    // Si el cuadro está abierto en uno que acaba de cambiar, se actualiza
+    if (vlActual && $("#dlg-viral").open) {
+      const nuevo = lista.find((v) => v.id === vlActual.id);
+      if (nuevo && nuevo.estado !== vlActual.estado) verViral(nuevo.id);
+    }
+  }
+
+  function numerosVl(d, chico = false) {
+    if (!d) return "";
+    const items = [["vistas", d.vistas], ["likes", d.likes], ["comentarios", d.comentarios], ["compartidos", d.compartidos], ["guardados", d.guardados]]
+      .filter(([, n]) => n !== null && n !== undefined)
+      .slice(0, chico ? 3 : 5);
+    return items.map(([k, n]) => `<span class="vl-num"><b>${cifra(n)}</b><small>${k}</small></span>`).join("");
+  }
+
+  function tarjetaVl(v) {
+    const d = v.datos || {};
+    const estado = v.estado === "leyendo" ? "Leyendo la publicación…" : v.estado === "analizando" ? "DELTA está desarmando el viral…" : "";
+    return `<article class="rd-card vl-card ${v.estado === "error" ? "con-error" : ""}" data-vl="${v.id}" tabindex="0" role="button" aria-label="Abrir viral">
+      <div class="rd-media vl-media">
+        ${v.miniatura_url ? `<img src="${esc(v.miniatura_url)}" alt="" loading="lazy" />` : `<span class="tenue">${ocupadoVl(v) ? "" : "Sin imagen"}</span>`}
+        ${d.tipo === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}
+        <span class="vl-plat p-${esc(v.plataforma)}">${esc(PLAT_VL[v.plataforma] || "")}</span>
+        <span class="vl-formato-chip">${v.formato === "carrusel" ? "Carrusel" : "Guion"}</span>
+      </div>
+      <div class="rd-cuerpo">
+        <div class="rd-quien"><b>${esc(d.autor ? `@${d.autor}` : v.link)}</b><small class="tenue">${esc([v.cliente, fechaCorta(v.creado)].filter(Boolean).join(" · "))}</small></div>
+        ${d.vistas !== undefined ? `<div class="vl-numeros chico">${numerosVl(d, true)}</div>` : ""}
+        ${ocupadoVl(v) ? `<div class="vl-trabajando"><div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><small>${estado}</small></div>`
+          : v.estado === "error" ? `<div class="vl-error"><b>No se pudo</b><small>${esc(v.error || "")}</small><button type="button" class="tb-link" data-vl-reintentar>Reintentar</button></div>`
+          : `<p class="vl-titular-chico">${esc(v.patron?.titular || "")}</p>${v.patron?.formula ? `<p class="vl-formula-chica"><small>Fórmula</small>${esc(v.patron.formula)}</p>` : ""}`}
+        ${v.contenido_id ? `<small class="vl-en-contenido">✓ En Contenido</small>` : ""}
+      </div>
+    </article>`;
+  }
+
+  const lineas = (arr) => (arr || []).filter(Boolean).join("\n");
+  function textoGuion(r) {
+    return lineas([
+      r.titulo, r.duracion ? `Duración: ${r.duracion}` : "", "",
+      `GANCHO (0-3 s): ${r.gancho}`, r.gancho_pantalla ? `Texto en pantalla: ${r.gancho_pantalla}` : "", "",
+      ...(r.escenas || []).map((e) => `[${e.tiempo}] ${e.se_ve}\n  Dice: ${e.se_dice}${e.texto_pantalla ? `\n  Pantalla: ${e.texto_pantalla}` : ""}`), "",
+      `CTA: ${r.cta}`, "", r.caption, (r.hashtags || []).join(" "),
+    ].map((x) => x ?? "")).replace(/\n{3,}/g, "\n\n");
+  }
+  function textoCarrusel(r) {
+    return lineas([
+      r.titulo, "",
+      ...(r.slides || []).map((s, i) => `${i + 1}. ${s.titulo}${s.texto ? `\n   ${s.texto}` : ""}${s.visual ? `\n   (Visual: ${s.visual})` : ""}`), "",
+      `CTA: ${r.cta}`, "", r.caption, (r.hashtags || []).join(" "),
+    ].map((x) => x ?? "")).replace(/\n{3,}/g, "\n\n");
+  }
+
+  function pintarRec(v) {
+    const r = v.recreaciones?.[tabVl];
+    document.querySelectorAll("[data-vl-tab]").forEach((b) => { b.classList.toggle("activa", b.dataset.vlTab === tabVl); b.innerHTML = `${b.dataset.vlTab === "guion" ? "Guion de reel" : "Carrusel"}${v.recreaciones?.[b.dataset.vlTab] ? "" : " <small>+</small>"}`; });
+    const caja = $("#vl-rec");
+    if (!r) {
+      caja.innerHTML = recreandoVl === tabVl
+        ? `<div class="az-cargando vl-cargando"><div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><b>DELTA lo está recreando como ${tabVl === "carrusel" ? "carrusel" : "guion de reel"}…</b><small class="tenue">Tarda de 30 a 60 segundos.</small></div>`
+        : `<button type="button" class="az-invita-rep" data-vl-recrear="${tabVl}"><span><b>Recrearlo también como ${tabVl === "carrusel" ? "carrusel" : "guion de reel"}</b><small class="tenue">Con la misma fórmula del viral, para ${esc(v.cliente || "tu cliente")}.</small></span><span class="az-invita-btn">Crear →</span></button>`;
+      return;
+    }
+    const riesgos = r.riesgos?.length ? `<div class="vl-riesgos"><b>Ojo con COFEPRIS y Meta</b><ul class="az-riesgos">${r.riesgos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+    const pie = `<div class="vl-bloque"><div class="vl-bloque-cabeza"><small>Llamada a la acción</small></div><p class="vl-cta">${esc(r.cta)}</p></div>
+      <div class="vl-bloque"><div class="vl-bloque-cabeza"><small>Texto de la publicación</small><button type="button" class="tb-link" data-vl-copiar="caption">Copiar</button></div><p class="vl-caption">${esc(r.caption)}</p>${r.hashtags?.length ? `<p class="vl-hashtags">${esc(r.hashtags.join(" "))}</p>` : ""}</div>
+      ${riesgos}`;
+    if (tabVl === "carrusel") {
+      caja.innerHTML = `<div class="vl-rec-titulo"><b>${esc(r.titulo)}</b><button type="button" class="tb-link" data-vl-copiar="todo">Copiar carrusel completo</button></div>
+        <ol class="vl-slides">${(r.slides || []).map((s, i) => `<li class="vl-slide ${i === 0 ? "es-gancho" : ""}"><small>${i === 0 ? "Portada · gancho" : `Lámina ${i + 1}`}</small><b>${esc(s.titulo)}</b>${s.texto ? `<p>${esc(s.texto)}</p>` : ""}${s.visual ? `<span class="vl-visual">${esc(s.visual)}</span>` : ""}</li>`).join("")}</ol>
+        ${pie}`;
+    } else {
+      caja.innerHTML = `<div class="vl-rec-titulo"><b>${esc(r.titulo)}</b>${r.duracion ? `<span class="az-chip-rsp">${esc(r.duracion)}</span>` : ""}<button type="button" class="tb-link" data-vl-copiar="todo">Copiar guion completo</button></div>
+        <div class="vl-gancho-rec"><small>Gancho · primeros 3 segundos</small><p>“${esc(r.gancho)}”</p>${r.gancho_pantalla ? `<span class="vl-pantalla">En pantalla: ${esc(r.gancho_pantalla)}</span>` : ""}</div>
+        <ol class="vl-escenas">${(r.escenas || []).map((e) => `<li><span class="vl-tiempo">${esc(e.tiempo)}</span><div><p class="vl-dice">${esc(e.se_dice)}</p><p class="vl-ve"><b>Se ve:</b> ${esc(e.se_ve)}</p>${e.texto_pantalla ? `<p class="vl-ve"><b>En pantalla:</b> ${esc(e.texto_pantalla)}</p>` : ""}</div></li>`).join("")}</ol>
+        ${pie}
+        ${r.consejos_grabacion?.length ? `<div class="vl-bloque"><div class="vl-bloque-cabeza"><small>Para grabarlo</small></div><ul class="rd-repetir">${r.consejos_grabacion.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}`;
+    }
+  }
+
+  function pintarViral(v) {
+    vlActual = v;
+    const d = v.datos || {};
+    const p = v.patron || {};
+    $("#vl-titulo").textContent = [d.autor ? `@${d.autor}` : "Viral", PLAT_VL[v.plataforma]].filter(Boolean).join(" · ");
+    $("#vl-mini").innerHTML = v.miniatura_url ? `<img src="${esc(v.miniatura_url)}" alt="La publicación original" />${d.tipo === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}` : "";
+    $("#vl-original").href = v.link;
+    const listo = v.estado === "lista";
+    if (!listo) {
+      $("#vl-titular").textContent = ocupadoVl(v) ? (v.estado === "leyendo" ? "Leyendo la publicación…" : "DELTA está desarmando el viral…") : "No se pudo leer este viral";
+      $("#vl-porque").textContent = v.estado === "error" ? (v.error || "") : "Tarda de 1 a 3 minutos. Puedes cerrar esto: aparece solo en la lista.";
+    } else {
+      $("#vl-titular").textContent = p.titular || "";
+      $("#vl-porque").textContent = p.por_que || "";
+    }
+    $("#vl-numeros").innerHTML = numerosVl(d);
+    const met = d.metricas || {};
+    $("#vl-lectura").textContent = [p.lectura_numeros, met.veces_seguidores ? `Vistas = ${met.veces_seguidores}× sus seguidores.` : "", met.interaccion_pct !== undefined ? `Interacción: ${met.interaccion_pct}% de las vistas.` : ""].filter(Boolean).join(" ");
+    $("#vl-patron").innerHTML = listo ? `
+      <div class="vl-gancho"><small>El gancho${p.gancho?.tipo ? ` · ${esc(p.gancho.tipo)}` : ""}</small><p>${esc(p.gancho?.texto || "")}</p>${p.gancho?.por_que ? `<span class="tenue">${esc(p.gancho.por_que)}</span>` : ""}</div>
+      ${p.formula ? `<div class="rd-hueco vl-formula"><small>La fórmula para repetir</small><p>${esc(p.formula)}</p></div>` : ""}
+      ${p.estructura?.length ? `<ol class="vl-estructura">${p.estructura.map((e) => `<li><b>${esc(e.parte)}</b><span>${esc(e.que_pasa)}</span></li>`).join("")}</ol>` : ""}
+      <div class="te-chips vl-chips">${p.emocion ? `<span class="te-chip vl-emocion">Emoción: ${esc(p.emocion)}</span>` : ""}${(p.recursos || []).map((x) => `<span class="te-chip">${esc(x)}</span>`).join("")}</div>` : "";
+    $("#vl-patron").previousElementSibling.hidden = !listo;
+    $("#vl-para").textContent = `Para ${v.cliente || "tu cliente"}`;
+    $("#vl-rec").closest("form").querySelector(".vl-rec-cabeza").hidden = !listo;
+    $("#vl-rec").hidden = !listo;
+    if (listo) {
+      if (!v.recreaciones?.[tabVl]) tabVl = v.recreaciones?.[v.formato] ? v.formato : Object.keys(v.recreaciones || {})[0] || v.formato;
+      pintarRec(v);
+    }
+    $("#vl-trans-caja").hidden = !v.transcripcion;
+    $("#vl-trans").textContent = v.transcripcion || "";
+    $("#vl-contenido").hidden = !listo;
+    $("#vl-contenido").disabled = Boolean(v.contenido_id);
+    $("#vl-contenido").textContent = v.contenido_id ? "✓ Ya está en Contenido" : "Mandar a Contenido";
+    const b = $("#vl-borrar"); b.textContent = "Borrar"; b.classList.remove("seguro");
+    mensajeVl("");
+  }
+
+  const mensajeVl = (txt, ok = false) => { const m = $("#vl-msg"); m.textContent = txt || ""; m.hidden = !txt; m.classList.toggle("ok", ok); };
+
+  async function verViral(id) {
+    try {
+      const v = await api(`/virales/${id}`);
+      if (!vlActual || vlActual.id !== v.id) tabVl = v.formato;
+      pintarViral(v);
+      if (!$("#dlg-viral").open) { $("#dlg-viral").showModal(); $("#form-viral").scrollTop = 0; }
+    } catch (e) { errorVl = e.message; pintarVirales(); }
+  }
+
+  function fallaVl(err) {
+    errorVl = err?.message || "No se pudo. Intenta de nuevo.";
+    pintarVirales();
+    $("#vl-aviso").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  document.querySelector(".vl-opciones").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-vl-formato]");
+    if (!b) return;
+    formatoVl = b.dataset.vlFormato;
+    guardado.set("delta_vl_formato", formatoVl);
+    document.querySelectorAll("[data-vl-formato]").forEach((x) => { const on = x === b; x.classList.toggle("activa", on); x.setAttribute("aria-checked", String(on)); });
+  });
+  $("#vl-cliente").addEventListener("change", (e) => guardado.set("delta_vl_cliente", e.target.value));
+  $("#vl-filtro").addEventListener("change", (e) => { filtroVl = e.target.value; guardado.set("delta_vl_filtro", filtroVl); errorVl = ""; cargarVirales().catch((err) => fallaVl(err)); });
+  $("#vl-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const link = $("#vl-link").value.trim();
+    const cliente = $("#vl-cliente").value;
+    if (!link) { fallaVl(new Error("Pega primero el link del reel o video viral.")); $("#vl-link").focus(); return; }
+    if (!cliente) { fallaVl(new Error("Primero da de alta un cliente en Cuentas.")); return; }
+    const b = $("#vl-ir");
+    b.disabled = true; b.textContent = "Empezando…";
+    errorVl = "";
+    try {
+      await api("/virales", { method: "POST", body: { link, cliente, formato: formatoVl, nota: $("#vl-nota").value.trim() } });
+      $("#vl-link").value = ""; $("#vl-nota").value = "";
+      await cargarVirales();
+    } catch (err) { fallaVl(err); }
+    finally { b.disabled = false; b.textContent = "Convertir"; }
+  });
+  $("#vl-lista").addEventListener("click", async (e) => {
+    const card = e.target.closest("[data-vl]");
+    if (!card) return;
+    if (e.target.closest("[data-vl-reintentar]")) {
+      try { await api(`/virales/${card.dataset.vl}/reintentar`, { method: "POST" }); errorVl = ""; await cargarVirales(); } catch (err) { fallaVl(err); }
+      return;
+    }
+    verViral(card.dataset.vl);
+  });
+  $("#vl-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const card = e.target.closest("[data-vl]"); if (card) verViral(card.dataset.vl); });
+  $("#vl-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-vl-tab]");
+    if (!b || !vlActual) return;
+    tabVl = b.dataset.vlTab;
+    pintarRec(vlActual);
+  });
+  $("#vl-rec").addEventListener("click", async (e) => {
+    const rec = e.target.closest("[data-vl-recrear]");
+    const cop = e.target.closest("[data-vl-copiar]");
+    if (rec && vlActual && !recreandoVl) {
+      recreandoVl = rec.dataset.vlRecrear;
+      pintarRec(vlActual);
+      try { const v = await api(`/virales/${vlActual.id}/recrear`, { method: "POST", body: { formato: recreandoVl } }); recreandoVl = ""; pintarViral(v); cargarVirales().catch(() => {}); }
+      catch (err) { recreandoVl = ""; pintarRec(vlActual); mensajeVl(err.message); }
+    } else if (cop && vlActual) {
+      const r = vlActual.recreaciones?.[tabVl] || {};
+      const txt = cop.dataset.vlCopiar === "caption" ? [r.caption, (r.hashtags || []).join(" ")].filter(Boolean).join("\n\n") : tabVl === "carrusel" ? textoCarrusel(r) : textoGuion(r);
+      try { await navigator.clipboard.writeText(txt); cop.textContent = "Copiado ✓"; } catch { cop.textContent = "No se pudo copiar"; }
+      setTimeout(() => { cop.textContent = cop.dataset.vlCopiar === "caption" ? "Copiar" : tabVl === "carrusel" ? "Copiar carrusel completo" : "Copiar guion completo"; }, 1800);
+    }
+  });
+  $("#vl-contenido").addEventListener("click", async () => {
+    if (!vlActual) return;
+    try { const v = await api(`/virales/${vlActual.id}/contenido`, { method: "POST", body: { formato: tabVl } }); pintarViral(v); mensajeVl("Listo: quedó como pieza planeada en Contenido.", true); cargarVirales().catch(() => {}); }
+    catch (err) { mensajeVl(err.message); }
+  });
+  $("#vl-borrar").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    if (!vlActual) return;
+    if (!b.classList.contains("seguro")) { b.classList.add("seguro"); b.textContent = "¿Seguro? Toca otra vez"; return; }
+    try { await api(`/virales/${vlActual.id}`, { method: "DELETE" }); $("#dlg-viral").close(); vlActual = null; cargarVirales().catch(() => {}); } catch (err) { mensajeVl(err.message); }
+  });
+  $("#vl-cerrar").addEventListener("click", () => $("#dlg-viral").close());
+  $("#dlg-viral").addEventListener("close", () => { vlActual = null; });
+
+  // =====================================================================
   //  TENDENCIAS
   // =====================================================================
   let ultimaTe = null;
@@ -3859,5 +4112,5 @@ export function iniciarAgencia(h) {
     } catch (err) { avisar(err.message); }
   });
 
-  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarAnalizador: () => prepararFinanzas().then(cargarAnalisis), cargarRadar, cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
+  return { cargarPanelGeneral, cargarCuentas, cargarFinanzas: () => prepararFinanzas().then(cargarFinanzas), cargarPaidMedia: () => prepararFinanzas().then(cargarPaidMedia), cargarAnalizador: () => prepararFinanzas().then(cargarAnalisis), cargarRadar, cargarVirales, cargarContenido: () => prepararFinanzas().then(cargarContenido), cargarTendencias: () => prepararFinanzas().then(cargarTendencias), cargarSeo, cargarAnalitica, cargarCrm: () => prepararFinanzas().then(cargarCrm), cargarEquipo, abrirCuenta, abrirMeta, refrescarFicha: () => (ficha ? cargarFicha(ficha.id) : Promise.resolve()) };
 }
