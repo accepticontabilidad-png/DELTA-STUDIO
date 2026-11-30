@@ -1951,6 +1951,7 @@ export function iniciarAgencia(h) {
   let vistaRd = "tablero";
   let ultimoRd = null;
   let relojRd = null;
+  let errorRd = ""; // lo que salió mal al buscar o agregar (se ve arriba, no en el chat)
   const PLAT_RD = { facebook: "Facebook", instagram: "Instagram", messenger: "Messenger", audience_network: "Audience Network", whatsapp: "WhatsApp", threads: "Threads" };
   const FORMATO_RD = { video: "Video", carrusel: "Carrusel", imagen: "Imagen" };
 
@@ -1969,6 +1970,8 @@ export function iniciarAgencia(h) {
 
   function pintarRadar(r) {
     const avisos = [];
+    if (errorRd) avisos.push(errorRd);
+    else if (r.apify_llave_rara) avisos.push("La llave de Apify que está en Railway está incompleta o mal pegada: debe empezar con apify_api_ y no llevar puntos. Cópiala completa en Apify → Settings → API & Integrations y reemplázala en Railway (APIFY_TOKEN).");
     if (!r.apify) avisos.push("Para buscar falta la llave de Apify: en Railway abre el servicio DELTA-STUDIO → Variables → New Variable, nombre APIFY_TOKEN y pega tu llave (la sacas en apify.com → Settings → API & Integrations). Railway reinicia DELTA solo.");
     if (!r.claude) avisos.push("Falta la llave de Claude en Railway: los anuncios se guardan, pero sin la explicación de por qué funcionan.");
     $("#rd-aviso").innerHTML = avisos.map(esc).join("<br>");
@@ -2069,26 +2072,33 @@ export function iniciarAgencia(h) {
     </article>`;
   }
 
-  $("#rd-cliente").addEventListener("change", (e) => { clienteRd = e.target.value; guardado.set("delta_rd_cliente", clienteRd); cargarRadar().catch((err) => avisar(err.message)); });
+  function fallaRd(err) {
+    errorRd = err?.message || "No se pudo. Intenta de nuevo.";
+    if (ultimoRd) pintarRadar(ultimoRd);
+    $("#rd-aviso").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  $("#rd-cliente").addEventListener("change", (e) => { clienteRd = e.target.value; errorRd = ""; guardado.set("delta_rd_cliente", clienteRd); cargarRadar().catch((err) => fallaRd(err)); });
   $("#rd-form-comp").addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = $("#rd-fuente").value.trim();
     if (!v || !clienteRd) return;
-    try { await api("/radar/competidores", { method: "POST", body: { cliente: clienteRd, fuente: v } }); $("#rd-fuente").value = ""; await cargarRadar(); }
-    catch (err) { avisar(err.message); }
+    try { await api("/radar/competidores", { method: "POST", body: { cliente: clienteRd, fuente: v } }); $("#rd-fuente").value = ""; errorRd = ""; await cargarRadar(); }
+    catch (err) { fallaRd(err); }
   });
   $("#rd-comp").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-rd-quitar]");
     if (!b) return;
-    try { await api(`/radar/competidores/${b.dataset.rdQuitar}`, { method: "DELETE" }); await cargarRadar(); } catch (err) { avisar(err.message); }
+    try { await api(`/radar/competidores/${b.dataset.rdQuitar}`, { method: "DELETE" }); await cargarRadar(); } catch (err) { fallaRd(err); }
   });
   $("#rd-buscar").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     if (!clienteRd) return;
     b.disabled = true;
-    try { await api("/radar/buscar", { method: "POST", body: { cliente: clienteRd } }); vistaRd = "encontrados"; }
-    catch (err) { avisar(err.message); }
-    await cargarRadar().catch(() => {});
+    b.textContent = "Empezando…";
+    errorRd = "";
+    try { await api("/radar/buscar", { method: "POST", body: { cliente: clienteRd } }); vistaRd = "encontrados"; await cargarRadar().catch(() => {}); }
+    catch (err) { await cargarRadar().catch(() => {}); fallaRd(err); }
   });
   document.querySelector(".rd-pestanas").addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd-vista]");
@@ -2108,7 +2118,7 @@ export function iniciarAgencia(h) {
         await api(`/radar/anuncios/${card.dataset.rd}`, { method: "DELETE" });
         await cargarRadar();
       }
-    } catch (err) { avisar(err.message); }
+    } catch (err) { fallaRd(err); }
   });
 
   // =====================================================================
