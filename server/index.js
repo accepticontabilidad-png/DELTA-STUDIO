@@ -1,6 +1,7 @@
 // Servidor de DELTA: sirve la app, la API del panel, el chat y el webhook de WhatsApp.
 import express from "express";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db, getAjuste, setAjuste } from "./db.js";
@@ -25,6 +26,7 @@ import * as finanzas from "./finanzas.js";
 import * as paidmedia from "./paidmedia.js";
 import * as campanas from "./campanas.js";
 import * as analizador from "./analizador.js";
+import * as video from "./video.js";
 import * as radar from "./radar.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
@@ -491,7 +493,7 @@ api.put("/paidmedia/campanas/:id/estado", envolver((req) => campanas.cambiarEsta
 
 // Analizador de anuncios (solo el dueño). Los cuadros llegan en un cuerpo grande, así que no pasan por
 // el lector de JSON general (200 kb): el navegador los manda como "application/x-delta-analisis".
-api.get("/analisis", envolver((req) => ({ ...analizador.estado(), oido: voz.estadoVoz().oido, analisis: analizador.listar({ cliente: req.query.cliente || undefined }) })));
+api.get("/analisis", envolver((req) => ({ ...analizador.estado(), oido: voz.estadoVoz().oido, ffmpeg: video.ffmpegListo(), max_subida_mb: video.MAX_SUBIDA / 1048576, analisis: analizador.listar({ cliente: req.query.cliente || undefined }) })));
 api.post(
   "/analisis",
   express.raw({ type: "application/x-delta-analisis", limit: analizador.MAX_CUERPO }),
@@ -513,6 +515,26 @@ api.post(
     }
   },
 );
+// Plan B para videos que el navegador no puede abrir (HEVC del iPhone, ProRes, muy pesados) y para sacar
+// el audio de videos de más de 25 MB: el servidor los abre con ffmpeg. ?cuadros=0 → solo el audio.
+api.post("/analisis/video", async (req, res) => {
+  let archivo = null;
+  try {
+    archivo = await video.recibirArchivo(req);
+    const conCuadros = req.query.cuadros !== "0";
+    const v = await video.abrirVideo(archivo.ruta, { cuadros: conCuadros, audio: voz.estadoVoz().oido, max_cuadros: analizador.MAX_CUADROS });
+    let transcripcion = "";
+    if (v.mp3) {
+      try { transcripcion = (await voz.transcribir(v.mp3)).texto || ""; } catch (e) { console.error("[analizador] transcribir", e.message); }
+    }
+    res.json({ cuadros: v.cuadros, duracion: v.duracion, transcripcion });
+  } catch (e) {
+    console.error("[analizador] video", e.message);
+    if (!res.headersSent) res.status(400).json({ error: e.message || "No pude abrir ese video" });
+  } finally {
+    if (archivo) fs.rmSync(archivo.ruta, { force: true });
+  }
+});
 api.get("/analisis/:id", envolver((req) => analizador.obtener(req.params.id) || Promise.reject(new Error("No existe ese análisis"))));
 api.delete("/analisis/:id", envolver((req) => analizador.borrar(req.params.id)));
 api.post("/analisis/:id/reporte", envolver((req) => analizador.reporte(req.params.id, req.body || {})));

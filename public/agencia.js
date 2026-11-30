@@ -1677,28 +1677,40 @@ export function iniciarAgencia(h) {
     return { tipo: "imagen", cuadros: [url] };
   }
 
+  // Espera un evento del video; si el video marca error, falla de inmediato (no espera el tiempo completo).
   const esperar = (el, evento, ms = 8000) => new Promise((ok, mal) => {
-    const t = setTimeout(() => { el.removeEventListener(evento, fin); mal(new Error("tiempo")); }, ms);
-    function fin() { clearTimeout(t); ok(); }
+    const fin = () => { limpiar(); ok(); };
+    const error = () => { limpiar(); mal(new Error("no se puede leer")); };
+    const t = setTimeout(() => { limpiar(); mal(new Error("tiempo")); }, ms);
+    function limpiar() { clearTimeout(t); el.removeEventListener(evento, fin); el.removeEventListener("error", error); }
     el.addEventListener(evento, fin, { once: true });
+    el.addEventListener("error", error, { once: true });
   });
 
+  // Saca los cuadros en el navegador. Si este navegador no puede con el video (HEVC, ProRes, muy pesado),
+  // lanza error y el video se abre en el servidor.
   async function prepararVideo(file) {
     const v = $("#az-video");
     const url = URL.createObjectURL(file);
     try {
       v.src = url;
-      await esperar(v, "loadeddata", 15000);
+      await esperar(v, "loadedmetadata", 20000);
+      if (v.readyState < 2) await esperar(v, "loadeddata", 20000);
       // Safari no pinta cuadros si el video nunca se reprodujo.
       try { await v.play(); v.pause(); } catch { /* sin sonido no hace falta */ }
+      if (!v.videoWidth || !v.videoHeight) throw new Error("sin imagen");
       const dur = Number.isFinite(v.duration) ? v.duration : 0;
       const n = Math.min(infoAn?.max_cuadros || 6, dur < 4 ? 2 : dur < 10 ? 4 : 6);
-      const tiempos = [0.05, ...Array.from({ length: n - 1 }, (_, i) => Math.max(0.1, Math.min(dur - 0.1, (dur * (i + 1)) / n)))];
+      const tiempos = dur ? [0.05, ...Array.from({ length: n - 1 }, (_, i) => Math.max(0.1, Math.min(dur - 0.2, (dur * (i + 1)) / n)))] : [0];
       const cuadros = [];
       for (const t of tiempos) {
-        if (Math.abs(v.currentTime - t) > 0.01) { v.currentTime = t; await esperar(v, "seeked"); }
-        cuadros.push(aJpg(v, v.videoWidth, v.videoHeight, 768));
+        try {
+          if (Math.abs(v.currentTime - t) > 0.01) { v.currentTime = t; await esperar(v, "seeked", 12000); }
+          cuadros.push(aJpg(v, v.videoWidth, v.videoHeight, 768));
+        } catch { /* si un momento no carga, se sigue con los demás */ }
       }
+      // Un cuadro negro o vacío pesa muy poco: es señal de que el navegador no pudo pintar el video.
+      if (!cuadros.length || cuadros.every((c) => c.length < 4000)) throw new Error("cuadros vacíos");
       return { tipo: "video", cuadros, duracion: Math.round(dur) };
     } finally {
       v.removeAttribute("src");
@@ -1707,28 +1719,47 @@ export function iniciarAgencia(h) {
     }
   }
 
+  const MB = (n) => `${Math.round(n / 1048576)} MB`;
   async function elegirArchivo(file) {
     if (!file) return;
     mensajeAn("");
-    const esVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+    const esVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|3gp|avi|mkv)$/i.test(file.name);
     const esImagen = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
     if (/heic|heif/i.test(file.type + file.name)) { mensajeAn("Esa foto está en formato HEIC. En el iPhone, compártala como JPG o tome una captura de pantalla."); return; }
     if (!esVideo && !esImagen) { mensajeAn("Sube una imagen (JPG, PNG) o un video (MP4, MOV)."); return; }
     $("#az-vista").innerHTML = `<span class="tenue">Preparando…</span>`;
+    const nombre = file.name.replace(/\.[^.]+$/, "").slice(0, 120);
     try {
       const listo = esVideo ? await prepararVideo(file) : await prepararImagen(file);
-      anArchivo = { ...listo, nombre: file.name.replace(/\.[^.]+$/, "").slice(0, 120), file };
+      anArchivo = { ...listo, nombre, file };
       $("#az-vista").innerHTML = `<img src="${anArchivo.cuadros[0]}" alt="Vista del anuncio" />${esVideo ? `<span class="az-vista-pie">Video${listo.duracion ? ` de ${listo.duracion} s` : ""} · DELTA verá ${listo.cuadros.length} momentos${infoAn?.oido ? " y oirá lo que se dice" : ""}</span>` : ""}`;
     } catch {
+      if (esVideo && infoAn?.ffmpeg && file.size <= infoAn.max_subida_mb * 1048576) {
+        // Plan B: el servidor lo abre con ffmpeg cuando DELTA lo califique.
+        anArchivo = { tipo: "video", cuadros: null, servidor: true, nombre, file };
+        $("#az-vista").innerHTML = `<span><b>🎬 ${esc(file.name)}</b><small class="tenue">${MB(file.size)} · Este video viene en un formato que la vista previa no muestra (como el HEVC del iPhone). No pasa nada: DELTA lo abre al calificarlo.</small></span>`;
+        return;
+      }
       anArchivo = null;
       vistaVacia();
-      mensajeAn(esVideo ? "No pude abrir ese video. Prueba con un MP4 o una captura del anuncio." : "No pude abrir esa imagen.");
+      if (esVideo && infoAn?.ffmpeg) mensajeAn(`Ese video pesa ${MB(file.size)} y el máximo es ${infoAn.max_subida_mb} MB. Recórtalo o expórtalo en 1080p.`);
+      else mensajeAn(esVideo ? "No pude abrir ese video. Prueba con un MP4 o una captura del anuncio." : "No pude abrir esa imagen.");
     }
   }
 
+  // Manda el video al servidor (ffmpeg) para sacar cuadros y/o lo que se dice.
+  async function videoEnServidor(file, { cuadros }) {
+    const r = await fetch(`/api/analisis/video${cuadros ? "" : "?cuadros=0"}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Delta": "1" }, body: file });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "No pude abrir ese video");
+    return d;
+  }
+
   async function transcribirVideo(file) {
-    if (!infoAn?.oido || !file || file.size > infoAn.max_video_mb * 1048576) return "";
+    if (!infoAn?.oido || !file) return "";
     try {
+      // Videos pesados: el servidor saca solo el audio (más chico) y lo transcribe.
+      if (file.size > infoAn.max_video_mb * 1048576) return infoAn.ffmpeg ? (await videoEnServidor(file, { cuadros: false })).transcripcion || "" : "";
       const r = await fetch("/api/analisis/transcribir", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Delta": "1" }, body: file });
       const d = await r.json().catch(() => ({}));
       return d.texto || "";
@@ -1745,7 +1776,16 @@ export function iniciarAgencia(h) {
         : ["Revisando el gancho…", "Leyendo el mensaje…", "Viendo lo visual…", "Revisando la llamada a la acción…", "Ya casi…"],
       video ? "Esto puede tardar de 30 a 60 segundos." : "Esto puede tardar de 20 a 40 segundos.");
     try {
-      const transcripcion = video ? await transcribirVideo(anArchivo.file) : "";
+      let transcripcion = "";
+      if (anArchivo.servidor) {
+        carga.texto(`Subiendo tu video (${MB(anArchivo.file.size)})…`);
+        const d = await videoEnServidor(anArchivo.file, { cuadros: true });
+        anArchivo = { ...anArchivo, cuadros: d.cuadros, duracion: d.duracion, servidor: false, transcrito: true };
+        transcripcion = d.transcripcion || "";
+        anArchivo.transcripcion = transcripcion;
+      } else if (video) {
+        transcripcion = anArchivo.transcrito ? anArchivo.transcripcion || "" : await transcribirVideo(anArchivo.file);
+      }
       if (video) carga.texto("Revisando el gancho de los primeros 3 segundos…");
       const r = await fetch("/api/analisis", {
         method: "POST",
