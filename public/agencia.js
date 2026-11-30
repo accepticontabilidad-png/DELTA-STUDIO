@@ -1069,7 +1069,7 @@ export function iniciarAgencia(h) {
 
   async function cargarPaidMedia() {
     if (!clientesFi.length) await prepararFinanzas();
-    const [p] = await Promise.all([api(`/paidmedia${mesPm ? `?mes=${mesPm}` : ""}`), cargarCampanasDelta()]);
+    const [p] = await Promise.all([api(`/paidmedia${mesPm ? `?mes=${mesPm}` : ""}`), cargarCampanasDelta(), cargarAnalisis()]);
     ultimaPm = p;
     pintarPaidMedia(p);
   }
@@ -1565,6 +1565,225 @@ export function iniciarAgencia(h) {
     const x = e.target.closest?.("[data-cuenta][tabindex], [data-ir-a][tabindex], [data-fi-ir][tabindex]");
     if (x) x.click();
   });
+
+  // =====================================================================
+  //  ANALIZADOR DE ANUNCIOS: imagen o video → calificación del 1 al 5 y qué corregir
+  // =====================================================================
+  let infoAn = null;   // lo que regresa /analisis (null = no se puede: equipo o error)
+  let anActual = null; // el análisis que se está viendo
+  let anArchivo = null; // { tipo, cuadros: [dataURL], nombre, file }
+  const notaTxt = (n) => Number(n).toLocaleString("es-MX", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  async function cargarAnalisis() {
+    if (h.esEquipo?.()) { infoAn = null; $("#pm-analizar").hidden = true; return; }
+    try { infoAn = await api("/analisis"); } catch { infoAn = null; }
+    $("#pm-analizar").hidden = !infoAn;
+    const lista = infoAn?.analisis || [];
+    $("#az-lista-caja").hidden = !lista.length;
+    $("#az-lista-n").textContent = lista.length ? `${lista.length}` : "";
+    $("#az-lista").innerHTML = lista.slice(0, 8).map((a) => `<li class="az-item" data-az="${a.id}" tabindex="0" role="button">
+        <span class="az-item-img">${a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="" loading="lazy" />` : ""}${a.tipo === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}</span>
+        <span class="pg-linea-txt"><b>${esc(a.nombre || (a.tipo === "video" ? "Video" : "Imagen"))}</b><small>${esc([a.cliente, fechaCorta(a.creado)].filter(Boolean).join(" · "))}</small><small class="tenue">${esc(a.veredicto || "")}</small></span>
+        <span class="az-chip n-${a.nivel}">${notaTxt(a.calificacion)}</span>
+      </li>`).join("");
+  }
+
+  const mensajeAn = (txt, ok = false) => { const m = $("#az-msg"); m.textContent = txt || ""; m.hidden = !txt; m.classList.toggle("ok", ok); };
+
+  function pasoAn(n) {
+    $("#az-paso1").hidden = n !== 1;
+    $("#az-paso2").hidden = n !== 2;
+    $("#az-ir").hidden = n !== 1;
+    $("#az-otro").hidden = n !== 2;
+    $("#az-borrar").hidden = n !== 2;
+    $("#az-borrar").classList.remove("seguro");
+    $("#az-borrar").textContent = "Borrar";
+  }
+
+  function vistaVacia() {
+    $("#az-vista").innerHTML = `<span><b>Sube la imagen o el video del anuncio</b><small class="tenue">Toca aquí o arrástralo · JPG, PNG o video (MP4, MOV)</small></span>`;
+  }
+
+  function abrirAnalizar() {
+    if (!infoAn) return;
+    anActual = null;
+    anArchivo = null;
+    $("#az-titulo").textContent = "Analizar anuncio";
+    $("#az-archivo").value = "";
+    vistaVacia();
+    $("#az-cliente").innerHTML = `<option value="">Ninguno / competencia</option>` + clientesFi.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("");
+    $("#az-contexto").value = "";
+    $("#az-texto").value = "";
+    const aviso = !infoAn.claude ? "Falta la llave de Claude en Railway para que DELTA califique anuncios." : "";
+    $("#az-aviso").textContent = aviso;
+    $("#az-aviso").hidden = !aviso;
+    mensajeAn("");
+    pasoAn(1);
+    if (!$("#dlg-analizar").open) $("#dlg-analizar").showModal();
+  }
+
+  // ---- Preparar el archivo en el navegador: imagen achicada o cuadros del video ----
+  function aJpg(fuente, ancho, alto, max = 1280) {
+    const k = Math.min(1, max / Math.max(ancho, alto));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(ancho * k));
+    c.height = Math.max(1, Math.round(alto * k));
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(fuente, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8);
+  }
+
+  async function prepararImagen(file) {
+    const bmp = await createImageBitmap(file);
+    const url = aJpg(bmp, bmp.width, bmp.height);
+    bmp.close?.();
+    return { tipo: "imagen", cuadros: [url] };
+  }
+
+  const esperar = (el, evento, ms = 8000) => new Promise((ok, mal) => {
+    const t = setTimeout(() => { el.removeEventListener(evento, fin); mal(new Error("tiempo")); }, ms);
+    function fin() { clearTimeout(t); ok(); }
+    el.addEventListener(evento, fin, { once: true });
+  });
+
+  async function prepararVideo(file) {
+    const v = $("#az-video");
+    const url = URL.createObjectURL(file);
+    try {
+      v.src = url;
+      await esperar(v, "loadeddata", 15000);
+      // Safari no pinta cuadros si el video nunca se reprodujo.
+      try { await v.play(); v.pause(); } catch { /* sin sonido no hace falta */ }
+      const dur = Number.isFinite(v.duration) ? v.duration : 0;
+      const n = Math.min(infoAn?.max_cuadros || 6, dur < 4 ? 2 : dur < 10 ? 4 : 6);
+      const tiempos = [0.05, ...Array.from({ length: n - 1 }, (_, i) => Math.max(0.1, Math.min(dur - 0.1, (dur * (i + 1)) / n)))];
+      const cuadros = [];
+      for (const t of tiempos) {
+        if (Math.abs(v.currentTime - t) > 0.01) { v.currentTime = t; await esperar(v, "seeked"); }
+        cuadros.push(aJpg(v, v.videoWidth, v.videoHeight, 768));
+      }
+      return { tipo: "video", cuadros, duracion: Math.round(dur) };
+    } finally {
+      v.removeAttribute("src");
+      v.load();
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function elegirArchivo(file) {
+    if (!file) return;
+    mensajeAn("");
+    const esVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(file.name);
+    const esImagen = /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (/heic|heif/i.test(file.type + file.name)) { mensajeAn("Esa foto está en formato HEIC. En el iPhone, compártala como JPG o tome una captura de pantalla."); return; }
+    if (!esVideo && !esImagen) { mensajeAn("Sube una imagen (JPG, PNG) o un video (MP4, MOV)."); return; }
+    $("#az-vista").innerHTML = `<span class="tenue">Preparando…</span>`;
+    try {
+      const listo = esVideo ? await prepararVideo(file) : await prepararImagen(file);
+      anArchivo = { ...listo, nombre: file.name.replace(/\.[^.]+$/, "").slice(0, 120), file };
+      $("#az-vista").innerHTML = `<img src="${anArchivo.cuadros[0]}" alt="Vista del anuncio" />${esVideo ? `<span class="az-vista-pie">Video${listo.duracion ? ` de ${listo.duracion} s` : ""} · DELTA verá ${listo.cuadros.length} momentos${infoAn?.oido ? " y oirá lo que se dice" : ""}</span>` : ""}`;
+    } catch {
+      anArchivo = null;
+      vistaVacia();
+      mensajeAn(esVideo ? "No pude abrir ese video. Prueba con un MP4 o una captura del anuncio." : "No pude abrir esa imagen.");
+    }
+  }
+
+  async function transcribirVideo(file) {
+    if (!infoAn?.oido || !file || file.size > infoAn.max_video_mb * 1048576) return "";
+    try {
+      const r = await fetch("/api/analisis/transcribir", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Delta": "1" }, body: file });
+      const d = await r.json().catch(() => ({}));
+      return d.texto || "";
+    } catch { return ""; }
+  }
+
+  async function calificar() {
+    if (!anArchivo) { mensajeAn("Primero sube la imagen o el video del anuncio."); return; }
+    const boton = $("#az-ir");
+    const listo = ocupado(boton, anArchivo.tipo === "video" ? "DELTA está viendo el video…" : "DELTA está viendo el anuncio…");
+    mensajeAn("");
+    try {
+      const transcripcion = anArchivo.tipo === "video" ? await transcribirVideo(anArchivo.file) : "";
+      const r = await fetch("/api/analisis", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-delta-analisis", "X-Delta": "1" },
+        body: JSON.stringify({
+          tipo: anArchivo.tipo, cuadros: anArchivo.cuadros, nombre: anArchivo.nombre, transcripcion,
+          cliente: $("#az-cliente").value || undefined, contexto: $("#az-contexto").value.trim(), texto_anuncio: $("#az-texto").value.trim(),
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No se pudo calificar el anuncio");
+      anActual = d;
+      pintarAnalisis(d);
+      sonar("accion");
+      cargarAnalisis().catch(() => {});
+    } catch (e) {
+      mensajeAn(e.message);
+    } finally { listo(); }
+  }
+
+  const PRIO_TXT = { alta: "Primero", media: "Luego", baja: "Si hay tiempo" };
+  function pintarAnalisis(a) {
+    $("#az-titulo").textContent = [a.nombre || (a.tipo === "video" ? "Video" : "Imagen"), a.cliente].filter(Boolean).join(" · ");
+    $("#az-mini").innerHTML = a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="El anuncio" />` : "";
+    $("#az-nota").innerHTML = `<b class="t-${a.nivel}">${notaTxt(a.calificacion)}</b><small>de 5</small>`;
+    $("#az-veredicto").textContent = a.veredicto || "";
+    $("#az-quien").textContent = a.cliente ? `Calificado para ${a.cliente}` : "";
+    $("#az-dims").innerHTML = (a.dimensiones || []).map((d) => `<div class="az-dim">
+        <span class="az-dim-nombre">${esc(d.nombre)}</span>
+        <span class="az-pips n-${d.calificacion >= 4 ? "verde" : d.calificacion >= 3 ? "amarillo" : "rojo"}" aria-label="${d.calificacion} de 5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= d.calificacion ? "si" : ""}"></i>`).join("")}</span>
+        <small>${esc(d.comentario)}</small>
+      </div>`).join("");
+    $("#az-corregir").innerHTML = (a.corregir || []).map((c) => `<li><span class="az-prio p-${c.prioridad}">${PRIO_TXT[c.prioridad] || ""}</span><b>${esc(c.que)}</b><small>${esc(c.como)}</small></li>`).join("") || `<li class="tenue">Nada urgente.</li>`;
+    const llenar = (caja, lista, items) => { $(caja).hidden = !items?.length; $(lista).innerHTML = (items || []).map((x) => `<li>${esc(x)}</li>`).join(""); };
+    llenar("#az-bueno-caja", "#az-bueno", a.lo_bueno);
+    llenar("#az-riesgos-caja", "#az-riesgos", a.riesgos);
+    $("#az-segundos-caja").hidden = !a.primeros_segundos;
+    $("#az-segundos").textContent = a.primeros_segundos || "";
+    $("#az-ganchos").innerHTML = (a.ganchos || []).map((g) => `<li>${esc(g)}</li>`).join("");
+    $("#az-mejorado").textContent = a.texto_mejorado || "";
+    $("#az-publico").textContent = a.publico ? `Le hablaría mejor a: ${a.publico}` : "";
+    $("#az-aviso").hidden = true;
+    mensajeAn("");
+    pasoAn(2);
+  }
+
+  async function verAnalisis(id) {
+    try {
+      const a = await api(`/analisis/${id}`);
+      anActual = a;
+      pintarAnalisis(a);
+      if (!$("#dlg-analizar").open) $("#dlg-analizar").showModal();
+    } catch (e) { avisar?.(e.message); }
+  }
+
+  $("#pm-analizar").addEventListener("click", abrirAnalizar);
+  $("#az-archivo").addEventListener("change", (e) => elegirArchivo(e.target.files?.[0]));
+  const zona = $("#az-soltar");
+  zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("encima"); });
+  zona.addEventListener("dragleave", () => zona.classList.remove("encima"));
+  zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("encima"); elegirArchivo(e.dataTransfer?.files?.[0]); });
+  $("#form-analizar").addEventListener("submit", (e) => { e.preventDefault(); calificar(); });
+  $("#az-cerrar").addEventListener("click", () => $("#dlg-analizar").close());
+  $("#az-otro").addEventListener("click", abrirAnalizar);
+  $("#az-copiar").addEventListener("click", async (e) => {
+    try { await navigator.clipboard.writeText(anActual?.texto_mejorado || ""); e.currentTarget.textContent = "Copiado ✓"; } catch { e.currentTarget.textContent = "No se pudo copiar"; }
+    const b = e.currentTarget;
+    setTimeout(() => { b.textContent = "Copiar"; }, 2000);
+  });
+  $("#az-borrar").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    if (!anActual) return;
+    if (!b.classList.contains("seguro")) { b.classList.add("seguro"); b.textContent = "¿Borrar? Toca otra vez"; return; }
+    try { await api(`/analisis/${anActual.id}`, { method: "DELETE" }); $("#dlg-analizar").close(); cargarAnalisis().catch(() => {}); } catch (err) { mensajeAn(err.message); }
+  });
+  $("#az-lista").addEventListener("click", (e) => { const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
+  $("#az-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const li = e.target.closest("[data-an]"); if (li) verAnalisis(li.dataset.az); });
 
   // =====================================================================
   //  TENDENCIAS

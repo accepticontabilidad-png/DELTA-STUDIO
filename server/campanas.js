@@ -120,7 +120,7 @@ export async function estado() {
 
 // ---------- 1 y 2. La propuesta ----------
 /** Las campañas de este cliente que mejor le han funcionado (de la última foto de Meta). */
-function loQueFunciono(clienteId) {
+export function loQueFunciono(clienteId) {
   const f = db.prepare("SELECT datos FROM meta_fotos WHERE cliente_id = ? ORDER BY fecha DESC LIMIT 1").get(clienteId);
   const camp = json(f?.datos, {})?.anuncios?.campanas || [];
   return camp

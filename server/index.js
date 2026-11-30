@@ -24,6 +24,7 @@ import * as agencia from "./agencia.js";
 import * as finanzas from "./finanzas.js";
 import * as paidmedia from "./paidmedia.js";
 import * as campanas from "./campanas.js";
+import * as analizador from "./analizador.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
 import * as tendencias from "./tendencias.js";
@@ -486,6 +487,38 @@ api.post("/campanas/:id/encender", envolver((req) => campanas.encender(req.param
 api.get("/paidmedia/campanas/:id/presupuesto", envolver((req) => campanas.presupuesto(req.params.id)));
 api.put("/paidmedia/campanas/:id/presupuesto", envolver((req) => campanas.cambiarPresupuesto(req.params.id, req.body?.diario)));
 api.put("/paidmedia/campanas/:id/estado", envolver((req) => campanas.cambiarEstado(req.params.id, Boolean(req.body?.activa))));
+
+// Analizador de anuncios (solo el dueño). Los cuadros llegan en un cuerpo grande, así que no pasan por
+// el lector de JSON general (200 kb): el navegador los manda como "application/x-delta-analisis".
+api.get("/analisis", envolver((req) => ({ ...analizador.estado(), oido: voz.estadoVoz().oido, analisis: analizador.listar({ cliente: req.query.cliente || undefined }) })));
+api.post(
+  "/analisis",
+  express.raw({ type: "application/x-delta-analisis", limit: analizador.MAX_CUERPO }),
+  envolver((req) => {
+    let datos;
+    try { datos = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "{}"); } catch { throw new Error("No pude leer el anuncio"); }
+    return analizador.analizar(datos);
+  }),
+);
+api.post(
+  "/analisis/transcribir",
+  express.raw({ type: () => true, limit: analizador.MAX_VIDEO }),
+  async (req, res) => {
+    // Si no hay ElevenLabs o falla, se sigue sin transcripción: el análisis no depende de esto.
+    if (!voz.estadoVoz().oido) return res.json({ texto: "", sin_oido: true });
+    try { res.json(await voz.transcribir(req.body)); } catch (e) {
+      console.error("[analizador] transcribir", e.message);
+      res.json({ texto: "", error: "No pude sacar lo que se dice en el video" });
+    }
+  },
+);
+api.get("/analisis/:id", envolver((req) => analizador.obtener(req.params.id) || Promise.reject(new Error("No existe ese análisis"))));
+api.delete("/analisis/:id", envolver((req) => analizador.borrar(req.params.id)));
+api.get("/analisis/:id/miniatura", (req, res) => {
+  const p = analizador.miniatura(req.params.id);
+  if (!p) return res.status(404).end();
+  res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
+});
 api.post("/cobros", envolver((req) => finanzas.registrarCobro(req.body || {})));
 api.patch("/cobros/:id", envolver((req) => {
   const b = req.body || {};

@@ -639,9 +639,9 @@
           </div>
         </div>
         <div class="tablero tablero-seo">
-          <div class="panel an-lista-caja">
+          <div class="panel az-lista-caja">
             <div class="ag-cabeza"><h2>Clientes</h2><span class="tb-hora" id="seo-n"></span></div>
-            <div id="seo-lista" class="an-lista"></div>
+            <div id="seo-lista" class="az-lista"></div>
           </div>
           <div class="seo-centro">
             <div class="panel seo-sitio">
@@ -679,7 +679,7 @@
               <div class="panel">
                 <div class="ag-cabeza"><h2>De dónde llegan las visitas</h2><span class="tb-hora">Analytics · 28 días</span></div>
                 <div id="seo-canales" class="seo-canales"></div>
-                <div id="seo-bajan-caja" hidden>
+                <div id="seo-bajaz-caja" hidden>
                   <h3 class="seo-sub">Páginas que perdieron visitas de Google</h3>
                   <ul class="seo-tabla" id="seo-bajan"></ul>
                 </div>
@@ -703,6 +703,7 @@
             <button type="button" class="tb-link" data-abrir-meta title="Facebook, Instagram y anuncios de tus clientes">Meta</button>
             <button type="button" class="tb-link" data-fi-ir="#pm-form">+ Resultados</button>
             <button type="button" class="tb-link pm-crear" id="pm-crear" hidden>+ Crear campaña</button>
+            <button type="button" class="tb-link pm-crear" id="pm-analizar" hidden title="Califica un anuncio del 1 al 5 y te dice qué corregir">Analizar anuncio</button>
             <button type="button" class="ag-agregar" data-pedir="¿Cómo van los anuncios de mis clientes este mes? Empieza por las campañas que gastan sin resultados, luego dime cuánto le cuesta cada contacto a cada cliente, quién vende más de lo que invierte y qué harías tú.">Resumen con DELTA</button>
           </div>
         </div>
@@ -723,6 +724,10 @@
             </div>
           </div>
           <div class="pg-col fi-col-2">
+            <div class="panel az-lista-caja" id="az-lista-caja" hidden>
+              <div class="ag-cabeza"><h2>Anuncios analizados</h2><span class="tb-hora" id="az-lista-n"></span></div>
+              <ul id="az-lista" class="az-lista"></ul>
+            </div>
             <div class="panel pm-mias" id="pm-mias-caja" hidden>
               <div class="ag-cabeza"><h2>Campañas hechas con DELTA</h2><span class="tb-hora" id="pm-mias-n"></span></div>
               <ul id="pm-mias" class="pm-avisos"></ul>
@@ -1027,6 +1032,63 @@
         <button type="button" id="cp-cerrar">Cerrar</button>
         <button type="button" id="cp-guardar" hidden>Guardar cambios</button>
         <button type="submit" id="cp-siguiente" class="primario">Que DELTA la arme</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Analizador de anuncios: califica una imagen o video del 1 al 5 y dice qué corregir -->
+  <dialog id="dlg-analizar" class="dialogo ancho az-dialogo">
+    <form id="form-analizar" method="dialog">
+      <h2 id="az-titulo">Analizar anuncio</h2>
+      <p id="az-aviso" class="cp-aviso" hidden></p>
+
+      <div id="az-paso1">
+        <label class="az-soltar" id="az-soltar">
+          <input id="az-archivo" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" />
+          <div class="az-vista" id="az-vista"><span><b>Sube la imagen o el video del anuncio</b><small class="tenue">Toca aquí o arrástralo · JPG, PNG o video (MP4, MOV)</small></span></div>
+        </label>
+        <video id="az-video" class="az-video-oculto" muted playsinline preload="auto"></video>
+        <div class="fila-2">
+          <label>Cliente <select id="az-cliente"></select></label>
+          <label>¿Qué vende y a quién? (opcional) <input id="az-contexto" type="text" maxlength="600" placeholder="Ej. limpieza dental, mamás de Puebla, que escriban por WhatsApp" /></label>
+        </div>
+        <label>Texto que acompaña al anuncio (opcional) <textarea id="az-texto" rows="3" maxlength="2000" placeholder="Pega aquí el texto del anuncio, si lo tienes"></textarea></label>
+      </div>
+
+      <div id="az-paso2" hidden>
+        <div class="az-cabeza">
+          <div class="az-mini" id="az-mini"></div>
+          <div class="az-total">
+            <div class="az-nota" id="az-nota"></div>
+            <p id="az-veredicto"></p>
+            <small class="tenue" id="az-quien"></small>
+          </div>
+        </div>
+        <div class="az-dims" id="az-dims"></div>
+        <div class="az-rejilla">
+          <div>
+            <h3>Qué corregir primero</h3>
+            <ol class="az-corregir" id="az-corregir"></ol>
+            <div id="az-bueno-caja"><h3>Lo que sí funciona</h3><ul class="az-bueno" id="az-bueno"></ul></div>
+            <div id="az-riesgos-caja"><h3>Ojo con Meta y COFEPRIS</h3><ul class="az-riesgos" id="az-riesgos"></ul></div>
+          </div>
+          <div>
+            <div id="az-segundos-caja"><h3>Primeros 3 segundos</h3><p class="az-p" id="az-segundos"></p></div>
+            <h3>Ganchos nuevos</h3>
+            <ul class="az-ganchos" id="az-ganchos"></ul>
+            <h3>Texto mejorado</h3>
+            <div class="az-mejorado"><p id="az-mejorado"></p><button type="button" class="tb-link" id="az-copiar">Copiar</button></div>
+            <small class="tenue" id="az-publico"></small>
+          </div>
+        </div>
+      </div>
+
+      <p id="az-msg" class="error" hidden></p>
+      <div class="botones">
+        <button type="button" id="az-borrar" class="peligro" hidden>Borrar</button>
+        <button type="button" id="az-cerrar">Cerrar</button>
+        <button type="button" id="az-otro" hidden>Analizar otro</button>
+        <button type="submit" id="az-ir" class="primario">Que DELTA lo califique</button>
       </div>
     </form>
   </dialog>
