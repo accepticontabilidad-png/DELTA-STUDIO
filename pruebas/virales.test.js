@@ -29,7 +29,7 @@ const YT = { title: "Never Gonna Give You Up", type: "video", url: "https://www.
 let corridas = [];
 let items = { instagram: [IG], tiktok: [TT], youtube: [YT] };
 let claudeLlamadas = [];
-virales._dePrueba({
+const prueba = {
   apify: async (ruta, op = {}) => {
     if (ruta.startsWith("/acts/")) {
       const plat = ruta.includes("instagram") ? "instagram" : ruta.includes("tiktok") ? "tiktok" : "youtube";
@@ -52,7 +52,8 @@ virales._dePrueba({
       ? { patron: { titular: "Lista de errores que te hace sentir identificado", por_que: "Porque…", lectura_numeros: "Vistas altas", gancho: { texto: "3 errores", tipo: "Error común", por_que: "Curiosidad" }, estructura: [{ parte: "Gancho (0-3 s)", que_pasa: "Lista" }], formula: "Error común + por qué + qué hacer", emocion: "Identificación", recursos: ["Subtítulos"] }, recreacion: rec }
       : { recreacion: rec };
   },
-});
+};
+virales._dePrueba(prueba);
 
 const c = agencia.crearCliente({ nombre: "Endo Woman", industria: "Centro ginecológico", servicios: "Endometriosis" });
 
@@ -127,6 +128,19 @@ test("un reel de Instagram: lee, transcribe, saca el patrón y lo recrea como gu
   assert.equal(pieza.red, "instagram");
   assert.equal(pieza.etapa, "planeado");
   assert.match(pieza.notas, /Error 1/);
+});
+
+test("Instagram con video sin sonido usa el audio aparte", async () => {
+  items.instagram = [{ ...IG, audioUrl: "https://scontent-muc2-1.cdninstagram.com/audio.mp4" }];
+  virales._dePrueba({ ...prueba, abrir: async () => ({ duracion: 22, cuadros: [jpgUrl], mp3: null }), transcribir: async (b) => (b.length ? "Lo que dice la narradora" : "") });
+  const v = await virales.crear({ link: "https://www.instagram.com/reel/SINSONIDO1/", cliente: c.id });
+  for (let i = 0; i < 50 && !["lista", "error"].includes(virales.obtener(v.id).estado); i++) await new Promise((ok) => setTimeout(ok, 20));
+  const r = virales.obtener(v.id);
+  assert.equal(r.estado, "lista", r.error);
+  assert.equal(r.transcripcion, "Lo que dice la narradora");
+  assert.equal(r.datos.audio_url, undefined);
+  items.instagram = [IG];
+  virales._dePrueba(prueba);
 });
 
 test("TikTok usa los subtítulos y YouTube la portada", async () => {
