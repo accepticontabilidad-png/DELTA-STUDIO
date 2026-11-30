@@ -1,6 +1,9 @@
 // Analizador de anuncios: el dueño sube la imagen o el video de un anuncio (suyo, de un cliente o de la
-// competencia) y DELTA lo califica del 1 al 5 en 5 cosas, dice qué está bien, qué corregir primero y
-// le escribe ganchos y un texto mejorado.
+// competencia) y DELTA hace dos cosas:
+//  1) Diagnóstico: califica del 1 al 5 el gancho, el guion, la llamada a la acción, el ritmo y lo visual,
+//     con una frase de lo que más le cuesta dinero y una mejora concreta por cada punto.
+//  2) Reporte personalizado: con 4 respuestas rápidas (objetivo, dónde corre, a quién le habla y la
+//     oferta) dice el error #1 que quema presupuesto y le reescribe 3 ganchos y la llamada a la acción.
 //
 // Cómo llega el anuncio:
 //  - Imagen: el navegador la achica a JPG y la manda.
@@ -40,16 +43,24 @@ const MAX_IMAGEN = 1.5 * 1024 * 1024;
 
 export const DIMENSIONES = {
   gancho: "Gancho",
-  mensaje: "Mensaje claro",
-  oferta: "Oferta",
+  guion: "Guion",
   llamada: "Llamada a la acción",
-  confianza: "Confianza y reglas",
+  ritmo: "Ritmo",
+  visual: "Visual",
 };
+// En una imagen no hay guion ni ritmo de edición: se llaman distinto para que se entienda.
+const NOMBRE_IMAGEN = { guion: "Mensaje", ritmo: "Lectura rápida" };
+const nombreDim = (clave, tipo) => (tipo === "imagen" && NOMBRE_IMAGEN[clave]) || DIMENSIONES[clave];
+
+// Las 4 preguntas rápidas del reporte personalizado.
+export const OBJETIVOS = { leads: "Generar leads", cita: "Agendar cita o llamada", venta: "Venta directa", alcance: "Alcance" };
+export const PLATAFORMAS = { reels: "Reels / Stories", feed: "Feed", tiktok: "TikTok", otra: "Otra" };
 const MODELO = () => process.env.DELTA_MODELO_ANALISIS || process.env.DELTA_MODELO_DEPTOS || "claude-sonnet-5-5";
 
 // Para pruebas: se puede cambiar a Claude por una versión de mentira.
 let calificarFalso = null;
-export const _dePrueba = ({ calificar } = {}) => { calificarFalso = calificar || null; };
+let reportarFalso = null;
+export const _dePrueba = ({ calificar, reportar } = {}) => { calificarFalso = calificar || null; reportarFalso = reportar || null; };
 
 const json = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } };
 const texto = (x, max) => String(x ?? "").replace(/\s+\n/g, "\n").trim().slice(0, max);
@@ -79,43 +90,51 @@ function leerCuadros(lista) {
 const ESQUEMA = {
   type: "object",
   properties: {
-    veredicto: { type: "string", description: "Una frase sencilla: ¿este anuncio vende o no, y por qué? Máx. 160 caracteres." },
+    titular: { type: "string", description: "Lo que más le está costando dinero a este anuncio, en una frase directa (máx. 110 caracteres). Empieza con \"Te está costando dinero: \" si tiene un problema serio, o con \"Va bien: \" si de verdad funciona." },
+    resumen: { type: "string", description: "2 a 4 frases que expliquen el diagnóstico: qué pasa en el anuncio, por qué la gente no actúa y qué lo arreglaría. Sencillo y concreto, hablando de lo que se ve." },
     dimensiones: {
       type: "object",
-      description: "Calificación de 1 (muy mal) a 5 (excelente) en cada aspecto, con un comentario corto y concreto (máx. 200 caracteres) que diga lo que se ve en ESTE anuncio.",
+      description: "Calificación de 1 (muy mal) a 5 (excelente) en cada punto. explicacion: qué se ve en ESTE anuncio (máx. 220 caracteres). mejora: qué cambiar exactamente, con el texto o la toma concreta (máx. 220 caracteres).",
       properties: Object.fromEntries(Object.keys(DIMENSIONES).map((k) => [k, {
         type: "object",
-        properties: { calificacion: { type: "integer", description: "De 1 a 5" }, comentario: { type: "string" } },
-        required: ["calificacion", "comentario"],
+        properties: { calificacion: { type: "integer", description: "De 1 a 5" }, explicacion: { type: "string" }, mejora: { type: "string" } },
+        required: ["calificacion", "explicacion", "mejora"],
         additionalProperties: false,
       }])),
       required: Object.keys(DIMENSIONES),
       additionalProperties: false,
     },
-    lo_bueno: { type: "array", items: { type: "string" }, description: "2 o 3 cosas que SÍ funcionan y hay que conservar" },
-    corregir: {
-      type: "array",
-      description: "Lo que hay que cambiar, de lo más importante a lo menos (3 a 5). Cada uno con qué está mal y exactamente cómo arreglarlo.",
-      items: {
-        type: "object",
-        properties: {
-          que: { type: "string", description: "Qué está mal, en pocas palabras" },
-          como: { type: "string", description: "Cómo arreglarlo, concreto (ej. el texto exacto a poner)" },
-          prioridad: { type: "string", enum: ["alta", "media", "baja"] },
-        },
-        required: ["que", "como", "prioridad"],
-        additionalProperties: false,
-      },
-    },
-    ganchos: { type: "array", items: { type: "string" }, description: "3 ganchos nuevos para la primera línea o los primeros 3 segundos, distintos entre sí" },
-    texto_mejorado: { type: "string", description: "El texto del anuncio reescrito listo para pegar en Meta: gancho, 2 a 5 líneas y llamada a la acción" },
     publico: { type: "string", description: "A quién le hablaría mejor este anuncio, en una frase" },
     primeros_segundos: { type: "string", description: "Solo video: qué pasa en los primeros 3 segundos y si detiene el scroll. Vacío si es imagen." },
     riesgos: { type: "array", items: { type: "string" }, description: "Lo que Meta o COFEPRIS podrían rechazar (promesas de cura, antes/después, 'el mejor', datos personales…). Vacío si no hay." },
   },
-  required: ["veredicto", "dimensiones", "lo_bueno", "corregir", "ganchos", "texto_mejorado", "publico", "primeros_segundos", "riesgos"],
+  required: ["titular", "resumen", "dimensiones", "publico", "primeros_segundos", "riesgos"],
   additionalProperties: false,
 };
+
+const ESQUEMA_REPORTE = {
+  type: "object",
+  properties: {
+    error_1: {
+      type: "object",
+      description: "El error #1 que le está quemando presupuesto, tomando en cuenta su objetivo, plataforma, público y oferta.",
+      properties: {
+        titulo: { type: "string", description: "El error en pocas palabras (máx. 90 caracteres)" },
+        texto: { type: "string", description: "Por qué le cuesta dinero con SU objetivo y SU público, y qué hacer (3 a 5 frases)" },
+      },
+      required: ["titulo", "texto"],
+      additionalProperties: false,
+    },
+    hooks: { type: "array", items: { type: "string" }, description: "Exactamente 3 ganchos nuevos (A, B y C) listos para decir en los primeros 3 segundos o poner en la primera línea, distintos entre sí y pensados para ese público y esa plataforma" },
+    cta: { type: "string", description: "La nueva llamada a la acción, lista para usar, pensada para su objetivo (ej. si es agendar cita, que diga cómo y dónde)" },
+    texto_mejorado: { type: "string", description: "El texto del anuncio reescrito listo para pegar en Meta: gancho, 2 a 5 líneas y la llamada a la acción" },
+  },
+  required: ["error_1", "hooks", "cta", "texto_mejorado"],
+  additionalProperties: false,
+};
+
+const PERSONA = `Eres directora creativa y trafficker senior de DELTA Marketing, una agencia de marketing médico en México (clínicas, doctores, salud y bienestar). Revisas anuncios de Meta (Facebook e Instagram) y TikTok con ojo de experta: lo que detiene el scroll, lo que se entiende en 3 segundos y lo que hace que la gente escriba o agende.
+Reglas: español de México, cálido y directo, sin tecnicismos (di "costo por mensaje", no "CPL"). Habla de lo que de verdad ves en el anuncio. Nunca inventes cifras ni resultados del cliente. Si algo no se alcanza a ver, dilo. Cuida Meta y COFEPRIS: sin promesas de cura, sin antes/después, sin "el mejor", sin precios inventados.`;
 
 let claude = null;
 async function pedirCalificacion(ctx) {
@@ -135,14 +154,13 @@ async function pedirCalificacion(ctx) {
   const r = await claude.messages.create({
     model: MODELO(),
     max_tokens: 16000,
-    system: `Eres directora creativa y trafficker senior de DELTA Marketing, una agencia de marketing médico en México (clínicas, doctores, salud y bienestar). Calificas anuncios de Meta (Facebook e Instagram) con ojo de experta: lo que detiene el scroll, lo que se entiende en 3 segundos y lo que hace que la gente escriba.
+    system: `${PERSONA}
 Cómo calificas (1 a 5, sé exigente: un 5 es raro, un anuncio normal es 3):
-- Gancho: ¿detiene el scroll? Imagen o primeros 3 segundos, primera línea del texto.
-- Mensaje claro: ¿se entiende qué es y para quién en 3 segundos? Poca letra, una sola idea.
-- Oferta: ¿hay una razón concreta para actuar hoy (beneficio, precio, regalo, urgencia)?
-- Llamada a la acción: ¿dice exactamente qué hacer (escríbenos por WhatsApp, agenda) y es fácil?
-- Confianza y reglas: prueba social, doctor real, ubicación; y que cumpla Meta y COFEPRIS (sin promesas de cura, sin antes/después, sin "el mejor", sin precios inventados).
-Reglas: español de México, cálido y directo, sin tecnicismos (di "costo por mensaje", no "CPL"). Habla de lo que de verdad ves en el anuncio. Nunca inventes cifras ni resultados del cliente. Si algo no se alcanza a ver, dilo.`,
+- Gancho: ¿detiene el scroll? Lo primero que se ve y se dice (primeros 3 segundos) y la primera línea del texto.
+- Guion: ¿la historia lleva de problema a solución sin rodeos y se entiende qué es y para quién? En una imagen: el mensaje, una sola idea, poca letra.
+- Llamada a la acción: ¿dice exactamente qué hacer (escríbenos por WhatsApp, agenda tu cita) y da una razón para hacerlo hoy?
+- Ritmo: ¿hay tiempos muertos, cortes lentos o intros largas que hacen que la gente se vaya? En una imagen: si se lee en 2 segundos o hay demasiado que leer.
+- Visual: encuadre, luz, subtítulos, contraste, que se vea profesional pero real (doctor real, consultorio real).`,
     tools: [{ name: "calificar_anuncio", description: "Entrega la calificación del anuncio", input_schema: ESQUEMA }],
     // Sonnet 5.5 y Opus 5.5 no aceptan forzar una herramienta (dan error 400): se pide en el mensaje.
     tool_choice: { type: "auto" },
@@ -159,33 +177,82 @@ Reglas: español de México, cálido y directo, sin tecnicismos (di "costo por m
   return bloque.input;
 }
 
+async function pedirReporte(ctx) {
+  if (reportarFalso) return reportarFalso(ctx);
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta la llave de Claude (ANTHROPIC_API_KEY) para que DELTA arme el reporte.");
+  claude ||= new Anthropic();
+  const { a, imagen, respuestas: rsp } = ctx;
+  const dims = (a.dimensiones || []).map((d) => `- ${d.nombre}: ${d.calificacion}/5. ${d.explicacion || d.comentario || ""}`).join("\n");
+  const datos = [
+    a.cliente ? `Cliente: ${a.cliente}` : "No se dijo de qué cliente es.",
+    `Es ${a.tipo === "video" ? "un VIDEO (te mando el primer cuadro)" : "una IMAGEN"}.`,
+    a.contexto ? `Lo que dijo el dueño al subirlo: ${a.contexto}` : "",
+    a.texto_anuncio ? `Texto que acompaña al anuncio:\n"""${a.texto_anuncio}"""` : "",
+    a.transcripcion ? `Lo que se dice en el video:\n"""${a.transcripcion}"""` : "",
+    `Tu diagnóstico (${a.calificacion}/5): ${a.titular || a.veredicto || ""}\n${a.resumen || ""}\n${dims}`,
+    a.primeros_segundos ? `Primeros 3 segundos: ${a.primeros_segundos}` : "",
+    `Sus respuestas:\n- Objetivo: ${OBJETIVOS[rsp.objetivo]}\n- Dónde corre: ${PLATAFORMAS[rsp.plataforma]}\n- A quién le habla: ${rsp.publico || "no lo dijo"}\n- Oferta o ticket: ${rsp.oferta || "no lo dijo"}`,
+  ].filter(Boolean).join("\n\n");
+  const r = await claude.messages.create({
+    model: MODELO(),
+    max_tokens: 16000,
+    system: `${PERSONA}
+Ahora armas el reporte personalizado: con lo que ya diagnosticaste y sus 4 respuestas, di el error #1 que le quema presupuesto PARA SU OBJETIVO y reescribe el anuncio para ese público y esa plataforma. Los ganchos deben poder decirse en voz alta en 3 segundos. Si la oferta no sirve para el objetivo, dilo.`,
+    tools: [{ name: "entregar_reporte", description: "Entrega el reporte personalizado", input_schema: ESQUEMA_REPORTE }],
+    tool_choice: { type: "auto" },
+    messages: [{
+      role: "user",
+      content: [
+        ...(imagen ? [{ type: "image", source: { type: "base64", media_type: imagen.mime, data: imagen.buf.toString("base64") } }] : []),
+        { type: "text", text: `${datos}\n\nArma el reporte. Entrégalo solo llamando a la herramienta entregar_reporte.` },
+      ],
+    }],
+  });
+  const bloque = r.content.find((b) => b.type === "tool_use");
+  if (!bloque) throw new Error("DELTA no pudo armar el reporte. Intente de nuevo.");
+  return bloque.input;
+}
+
 const entre = (n, a, b) => Math.max(a, Math.min(b, Math.round(Number(n) || a)));
 const lista = (x, max, largo = 400) => (Array.isArray(x) ? x : []).map((s) => texto(s, largo)).filter(Boolean).slice(0, max);
 
 /** Deja la respuesta de Claude limpia y saca la calificación general (promedio de las 5, con un decimal). */
 export function limpiarResultado(p, tipo) {
-  const dims = Object.entries(DIMENSIONES).map(([clave, nombre]) => {
+  const dims = Object.keys(DIMENSIONES).map((clave) => {
     const d = p?.dimensiones?.[clave] || {};
-    return { clave, nombre, calificacion: entre(d.calificacion, 1, 5), comentario: texto(d.comentario, 300) };
+    return { clave, nombre: nombreDim(clave, tipo), calificacion: entre(d.calificacion, 1, 5), explicacion: texto(d.explicacion, 320), mejora: texto(d.mejora, 320) };
   });
   const calificacion = Math.round((dims.reduce((s, d) => s + d.calificacion, 0) / dims.length) * 10) / 10;
-  const PRIO = { alta: 0, media: 1, baja: 2 };
+  const titular = texto(p?.titular, 160);
   return {
     calificacion,
     nivel: calificacion >= 4 ? "verde" : calificacion >= 3 ? "amarillo" : "rojo",
-    veredicto: texto(p?.veredicto, 240),
+    titular,
+    veredicto: titular, // la lista y DELTA en el chat lo leen con este nombre
+    resumen: texto(p?.resumen, 900),
     dimensiones: dims,
-    lo_bueno: lista(p?.lo_bueno, 4),
-    corregir: (Array.isArray(p?.corregir) ? p.corregir : []).slice(0, 6)
-      .map((x) => ({ que: texto(x?.que, 200), como: texto(x?.como, 500), prioridad: PRIO[x?.prioridad] !== undefined ? x.prioridad : "media" }))
-      .filter((x) => x.que)
-      .sort((a, b) => PRIO[a.prioridad] - PRIO[b.prioridad]),
-    ganchos: lista(p?.ganchos, 3, 200),
-    texto_mejorado: texto(p?.texto_mejorado, 2000),
     publico: texto(p?.publico, 300),
     primeros_segundos: tipo === "video" ? texto(p?.primeros_segundos, 400) : "",
     riesgos: lista(p?.riesgos, 5, 300),
   };
+}
+
+/** Deja limpio el reporte personalizado. */
+export function limpiarReporte(p) {
+  const hooks = lista(p?.hooks, 3, 220);
+  return {
+    error_1: { titulo: texto(p?.error_1?.titulo, 140), texto: texto(p?.error_1?.texto, 900) },
+    hooks,
+    cta: texto(p?.cta, 300),
+    texto_mejorado: texto(p?.texto_mejorado, 2000),
+  };
+}
+
+/** Revisa las 4 respuestas rápidas. */
+function leerRespuestas(r = {}) {
+  if (!OBJETIVOS[r.objetivo]) throw new Error("Elige el objetivo del anuncio");
+  if (!PLATAFORMAS[r.plataforma]) throw new Error("Elige dónde corre el anuncio");
+  return { objetivo: r.objetivo, plataforma: r.plataforma, publico: texto(r.publico, 300), oferta: texto(r.oferta, 300) };
 }
 
 function leer(f) {
@@ -232,6 +299,25 @@ export async function analizar(datos = {}) {
   return obtener(Number(r.lastInsertRowid));
 }
 
+/** Con las 4 respuestas arma el reporte personalizado y lo guarda junto al diagnóstico. */
+export async function reporte(id, datos = {}) {
+  const f = db.prepare("SELECT * FROM analisis_anuncios WHERE id = ?").get(Number(id));
+  if (!f) throw new Error("No existe ese análisis");
+  const respuestas = leerRespuestas(datos);
+  const a = leer(f);
+  let imagen = null;
+  const ruta = miniatura(f.id);
+  if (ruta) {
+    const buf = fs.readFileSync(ruta);
+    const mime = tipoImagen(buf);
+    if (mime) imagen = { buf, mime };
+  }
+  const rep = limpiarReporte(await pedirReporte({ a, imagen, respuestas }));
+  const resultado = { ...json(f.resultado, {}), respuestas, reporte: rep };
+  db.prepare("UPDATE analisis_anuncios SET resultado = ? WHERE id = ?").run(JSON.stringify(resultado), f.id);
+  return obtener(f.id);
+}
+
 export function obtener(id) {
   return leer(db.prepare("SELECT * FROM analisis_anuncios WHERE id = ?").get(Number(id)));
 }
@@ -260,4 +346,4 @@ export function miniatura(id) {
   return fs.existsSync(p) ? p : null;
 }
 
-export const estado = () => ({ claude: Boolean(process.env.ANTHROPIC_API_KEY || calificarFalso), max_cuadros: MAX_CUADROS, max_video_mb: MAX_VIDEO / 1048576 });
+export const estado = () => ({ claude: Boolean(process.env.ANTHROPIC_API_KEY || calificarFalso), max_cuadros: MAX_CUADROS, max_video_mb: MAX_VIDEO / 1048576, objetivos: OBJETIVOS, plataformas: PLATAFORMAS });

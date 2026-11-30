@@ -1595,14 +1595,44 @@ export function iniciarAgencia(h) {
 
   const mensajeAn = (txt, ok = false) => { const m = $("#az-msg"); m.textContent = txt || ""; m.hidden = !txt; m.classList.toggle("ok", ok); };
 
+  // Pasos del cuadro: 1 subir · "carga" DELTA trabajando · 2 diagnóstico (y reporte) · 3 preguntas
   function pasoAn(n) {
     $("#az-paso1").hidden = n !== 1;
+    $("#az-cargando").hidden = n !== "carga";
     $("#az-paso2").hidden = n !== 2;
+    $("#az-paso3").hidden = n !== 3;
     $("#az-ir").hidden = n !== 1;
     $("#az-otro").hidden = n !== 2;
     $("#az-borrar").hidden = n !== 2;
+    $("#az-atras").hidden = n !== 3;
+    $("#az-sig").hidden = n !== 3;
+    $("#az-cerrar").hidden = n === 3;
     $("#az-borrar").classList.remove("seguro");
     $("#az-borrar").textContent = "Borrar";
+  }
+
+  // ---- Barra de avance mientras DELTA trabaja (no sabemos el % real: avanza rápido al inicio y se
+  //      frena cerca del final; al terminar salta a 100) ----
+  let cargaReloj = null;
+  function empezarCarga(titulo, mensajes, pie) {
+    clearInterval(cargaReloj);
+    let v = 0, i = 0, tics = 0;
+    $("#az-carga-titulo").textContent = titulo;
+    $("#az-carga-pie").textContent = pie;
+    $("#az-carga-txt").textContent = mensajes[0];
+    const pintar = () => { $("#az-barra").value = v; $("#az-barra-n").textContent = `${Math.round(v)}%`; };
+    pintar();
+    pasoAn("carga");
+    cargaReloj = setInterval(() => {
+      v += (94 - v) * 0.035;
+      pintar();
+      if (++tics % 14 === 0 && i < mensajes.length - 1) $("#az-carga-txt").textContent = mensajes[++i];
+    }, 400);
+    return {
+      texto: (t) => { $("#az-carga-txt").textContent = t; },
+      fin: () => { clearInterval(cargaReloj); v = 100; pintar(); },
+      parar: () => clearInterval(cargaReloj),
+    };
   }
 
   function vistaVacia() {
@@ -1707,11 +1737,16 @@ export function iniciarAgencia(h) {
 
   async function calificar() {
     if (!anArchivo) { mensajeAn("Primero sube la imagen o el video del anuncio."); return; }
-    const boton = $("#az-ir");
-    const listo = ocupado(boton, anArchivo.tipo === "video" ? "DELTA está viendo el video…" : "DELTA está viendo el anuncio…");
     mensajeAn("");
+    const video = anArchivo.tipo === "video";
+    const carga = empezarCarga("Analizando tu anuncio…",
+      video
+        ? ["Escuchando lo que se dice…", "Revisando el gancho de los primeros 3 segundos…", "Leyendo el guion…", "Midiendo el ritmo…", "Viendo lo visual…", "Revisando la llamada a la acción…", "Ya casi…"]
+        : ["Revisando el gancho…", "Leyendo el mensaje…", "Viendo lo visual…", "Revisando la llamada a la acción…", "Ya casi…"],
+      video ? "Esto puede tardar de 30 a 60 segundos." : "Esto puede tardar de 20 a 40 segundos.");
     try {
-      const transcripcion = anArchivo.tipo === "video" ? await transcribirVideo(anArchivo.file) : "";
+      const transcripcion = video ? await transcribirVideo(anArchivo.file) : "";
+      if (video) carga.texto("Revisando el gancho de los primeros 3 segundos…");
       const r = await fetch("/api/analisis", {
         method: "POST",
         credentials: "same-origin",
@@ -1723,39 +1758,134 @@ export function iniciarAgencia(h) {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "No se pudo calificar el anuncio");
+      carga.fin();
       anActual = d;
       pintarAnalisis(d);
       sonar("accion");
       cargarAnalisis().catch(() => {});
     } catch (e) {
+      carga.parar();
+      pasoAn(1);
       mensajeAn(e.message);
-    } finally { listo(); }
+    }
   }
 
-  const PRIO_TXT = { alta: "Primero", media: "Luego", baja: "Si hay tiempo" };
+  // ---- Las 4 preguntas rápidas → reporte personalizado ----
+  let anResp = {};
+  let anQ = 0;
+  const PREGUNTAS = [
+    { clave: "objetivo", titulo: "¿Cuál es el objetivo de este anuncio?", sub: "Así sé qué tiene que lograr.", opciones: () => infoAn?.objetivos },
+    { clave: "plataforma", titulo: "¿Dónde corre este anuncio?", sub: "Cada lugar se ve y se consume distinto.", opciones: () => infoAn?.plataformas },
+    { clave: "publico", titulo: "¿A quién le habla este anuncio?", sub: "Edad, ciudad, qué le duele o qué busca.", ejemplo: "Ej. mujeres de 35 a 55 en Puebla con presión alta" },
+    { clave: "oferta", titulo: "¿Cuál es tu oferta o ticket?", sub: "Lo que la persona recibe y cuánto cuesta.", ejemplo: "Ej. check up cardiovascular $1,800 con electro incluido" },
+  ];
+
+  function abrirPreguntas() {
+    anResp = { ...(anActual?.respuestas || {}) };
+    anQ = 0;
+    mensajeAn("");
+    pasoAn(3);
+    pintarPregunta();
+  }
+
+  function pintarPregunta() {
+    const q = PREGUNTAS[anQ];
+    $("#az-q-n").textContent = `Pregunta ${anQ + 1} de ${PREGUNTAS.length}`;
+    $("#az-q-barra").value = anQ + 1;
+    $("#az-q-titulo").textContent = q.titulo;
+    $("#az-q-sub").textContent = q.sub;
+    const ops = q.opciones?.();
+    $("#az-q-opciones").hidden = !ops;
+    $("#az-q-libre").hidden = Boolean(ops);
+    if (ops) {
+      $("#az-q-opciones").innerHTML = Object.entries(ops).map(([k, t]) => `<button type="button" class="az-q-op ${anResp[q.clave] === k ? "elegida" : ""}" data-az-op="${esc(k)}">${esc(t)}</button>`).join("");
+    } else {
+      const inp = $("#az-q-texto");
+      inp.value = anResp[q.clave] || "";
+      inp.placeholder = q.ejemplo;
+      setTimeout(() => inp.focus(), 30);
+    }
+    $("#az-atras").textContent = anQ === 0 ? "Volver al diagnóstico" : "Atrás";
+    $("#az-sig").textContent = anQ === PREGUNTAS.length - 1 ? "Ver mi reporte" : "Siguiente";
+    $("#az-sig").hidden = Boolean(ops) && !anResp[q.clave];
+  }
+
+  function siguientePregunta() {
+    const q = PREGUNTAS[anQ];
+    if (!q.opciones?.()) anResp[q.clave] = $("#az-q-texto").value.trim();
+    if (q.opciones?.() && !anResp[q.clave]) return;
+    if (anQ < PREGUNTAS.length - 1) { anQ++; pintarPregunta(); return; }
+    pedirReporteAn();
+  }
+
+  async function pedirReporteAn() {
+    if (!anActual) return;
+    mensajeAn("");
+    const carga = empezarCarga("Armando tu reporte…", ["Buscando el error que más presupuesto te quema…", "Escribiendo ganchos para tu público…", "Afinando la llamada a la acción…", "Ya casi…"], "Esto puede tardar de 15 a 30 segundos.");
+    try {
+      const d = await api(`/analisis/${anActual.id}/reporte`, { method: "POST", body: anResp });
+      carga.fin();
+      anActual = d;
+      pintarAnalisis(d);
+      sonar("accion");
+      setTimeout(() => $("#az-reporte").scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    } catch (e) {
+      carga.parar();
+      pasoAn(3);
+      pintarPregunta();
+      mensajeAn(e.message);
+    }
+  }
+
+  const nivelDe = (n) => (n >= 4 ? "verde" : n >= 3 ? "amarillo" : "rojo");
+  function aro(n, nivel) {
+    const r = 52, largo = 2 * Math.PI * r, lleno = (Math.max(0, Math.min(5, n)) / 5) * largo;
+    return `<svg class="az-aro" viewBox="0 0 120 120" aria-hidden="true"><circle class="az-aro-fondo" cx="60" cy="60" r="${r}" /><circle class="az-aro-lleno n-${nivel}" cx="60" cy="60" r="${r}" stroke-dasharray="${lleno.toFixed(1)} ${largo.toFixed(1)}" transform="rotate(-90 60 60)" /></svg>
+      <span class="az-aro-txt"><b class="t-${nivel}">${notaTxt(n)}</b><small>/5 general</small></span>`;
+  }
+
   function pintarAnalisis(a) {
     $("#az-titulo").textContent = [a.nombre || (a.tipo === "video" ? "Video" : "Imagen"), a.cliente].filter(Boolean).join(" · ");
     $("#az-mini").innerHTML = a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="El anuncio" />` : "";
-    $("#az-nota").innerHTML = `<b class="t-${a.nivel}">${notaTxt(a.calificacion)}</b><small>de 5</small>`;
-    $("#az-veredicto").textContent = a.veredicto || "";
+    $("#az-nota").innerHTML = aro(a.calificacion, a.nivel);
+    $("#az-nota").setAttribute("aria-label", `${notaTxt(a.calificacion)} de 5`);
+    $("#az-veredicto").textContent = a.titular || a.veredicto || "";
+    $("#az-resumen").textContent = a.resumen || "";
+    $("#az-resumen").hidden = !a.resumen;
     $("#az-quien").textContent = a.cliente ? `Calificado para ${a.cliente}` : "";
-    $("#az-dims").innerHTML = (a.dimensiones || []).map((d) => `<div class="az-dim">
-        <span class="az-dim-nombre">${esc(d.nombre)}</span>
-        <span class="az-pips n-${d.calificacion >= 4 ? "verde" : d.calificacion >= 3 ? "amarillo" : "rojo"}" aria-label="${d.calificacion} de 5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= d.calificacion ? "si" : ""}"></i>`).join("")}</span>
-        <small>${esc(d.comentario)}</small>
-      </div>`).join("");
-    $("#az-corregir").innerHTML = (a.corregir || []).map((c) => `<li><span class="az-prio p-${c.prioridad}">${PRIO_TXT[c.prioridad] || ""}</span><b>${esc(c.que)}</b><small>${esc(c.como)}</small></li>`).join("") || `<li class="tenue">Nada urgente.</li>`;
-    const llenar = (caja, lista, items) => { $(caja).hidden = !items?.length; $(lista).innerHTML = (items || []).map((x) => `<li>${esc(x)}</li>`).join(""); };
-    llenar("#az-bueno-caja", "#az-bueno", a.lo_bueno);
-    llenar("#az-riesgos-caja", "#az-riesgos", a.riesgos);
+    $("#az-dims").innerHTML = (a.dimensiones || []).map((d) => {
+      const n = nivelDe(d.calificacion);
+      return `<div class="az-dim">
+        <div class="az-dim-cabeza"><i class="az-punto n-${n}" aria-hidden="true"></i><span class="az-dim-nombre">${esc(d.nombre)}</span><b class="t-${n}">${d.calificacion}/5</b></div>
+        <span class="az-barra-dim" aria-hidden="true"><i class="w-${d.calificacion} n-${n}"></i></span>
+        <p>${esc(d.explicacion || d.comentario || "")}</p>
+        ${d.mejora ? `<p class="az-mejora"><b>Mejora:</b> ${esc(d.mejora)}</p>` : ""}
+      </div>`;
+    }).join("");
+    $("#az-riesgos-caja").hidden = !a.riesgos?.length;
+    $("#az-riesgos").innerHTML = (a.riesgos || []).map((x) => `<li>${esc(x)}</li>`).join("");
     $("#az-segundos-caja").hidden = !a.primeros_segundos;
     $("#az-segundos").textContent = a.primeros_segundos || "";
-    $("#az-ganchos").innerHTML = (a.ganchos || []).map((g) => `<li>${esc(g)}</li>`).join("");
-    $("#az-mejorado").textContent = a.texto_mejorado || "";
+
+    // Reporte personalizado (si ya contestó las 4 preguntas)
+    const rep = a.reporte;
+    $("#az-preguntar").hidden = Boolean(rep);
+    $("#az-reporte").hidden = !rep;
+    if (rep) {
+      const r = a.respuestas || {};
+      $("#az-chips").innerHTML = [infoAn?.objetivos?.[r.objetivo], infoAn?.plataformas?.[r.plataforma], r.publico, r.oferta].filter(Boolean).map((x) => `<span class="az-chip-rsp">${esc(x)}</span>`).join("");
+      $("#az-error-titulo").textContent = rep.error_1?.titulo || "";
+      $("#az-error-texto").textContent = rep.error_1?.texto || "";
+      $("#az-hooks").innerHTML = [...(rep.hooks || []).map((h, i) => [`Hook ${"ABC"[i]}`, h, `h${i}`]), ...(rep.cta ? [["CTA nuevo", rep.cta, "cta"]] : [])]
+        .map(([et, txt, k]) => `<li class="${k === "cta" ? "es-cta" : ""}"><small>${et}</small><p>${esc(txt)}</p><button type="button" class="tb-link" data-copiar="${k}">Copiar</button></li>`).join("");
+      $("#az-mejorado").textContent = rep.texto_mejorado || "";
+      $("#az-mejorado").closest(".az-mejorado").hidden = !rep.texto_mejorado;
+    }
     $("#az-publico").textContent = a.publico ? `Le hablaría mejor a: ${a.publico}` : "";
     $("#az-aviso").hidden = true;
     mensajeAn("");
     pasoAn(2);
+    $("#form-analizar").scrollTop = 0;
   }
 
   async function verAnalisis(id) {
@@ -1775,14 +1905,36 @@ export function iniciarAgencia(h) {
   zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("encima"); });
   zona.addEventListener("dragleave", () => zona.classList.remove("encima"));
   zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("encima"); elegirArchivo(e.dataTransfer?.files?.[0]); });
-  $("#form-analizar").addEventListener("submit", (e) => { e.preventDefault(); calificar(); });
+  $("#form-analizar").addEventListener("submit", (e) => { e.preventDefault(); if (!$("#az-paso1").hidden) calificar(); });
   $("#az-cerrar").addEventListener("click", () => $("#dlg-analizar").close());
   $("#az-otro").addEventListener("click", abrirAnalizar);
-  $("#az-copiar").addEventListener("click", async (e) => {
-    try { await navigator.clipboard.writeText(anActual?.texto_mejorado || ""); e.currentTarget.textContent = "Copiado ✓"; } catch { e.currentTarget.textContent = "No se pudo copiar"; }
-    const b = e.currentTarget;
+  $("#az-reporte").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copiar]");
+    if (!b || !anActual?.reporte) return;
+    const rep = anActual.reporte, k = b.dataset.copiar;
+    const txt = k === "texto" ? rep.texto_mejorado : k === "cta" ? rep.cta : rep.hooks?.[Number(k.slice(1))];
+    try { await navigator.clipboard.writeText(txt || ""); b.textContent = "Copiado ✓"; } catch { b.textContent = "No se pudo copiar"; }
     setTimeout(() => { b.textContent = "Copiar"; }, 2000);
   });
+  $("#az-preguntar").addEventListener("click", abrirPreguntas);
+  $("#az-cambiar").addEventListener("click", abrirPreguntas);
+  $("#az-q-opciones").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-az-op]");
+    if (!b) return;
+    anResp[PREGUNTAS[anQ].clave] = b.dataset.azOp;
+    pintarPregunta();
+    setTimeout(siguientePregunta, 180);
+  });
+  $("#az-q-texto").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); siguientePregunta(); } });
+  $("#az-sig").addEventListener("click", siguientePregunta);
+  $("#az-atras").addEventListener("click", () => {
+    if (anQ === 0) { pintarAnalisis(anActual); return; }
+    const q = PREGUNTAS[anQ];
+    if (!q.opciones?.()) anResp[q.clave] = $("#az-q-texto").value.trim();
+    anQ--;
+    pintarPregunta();
+  });
+  $("#dlg-analizar").addEventListener("close", () => clearInterval(cargaReloj));
   $("#az-borrar").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     if (!anActual) return;

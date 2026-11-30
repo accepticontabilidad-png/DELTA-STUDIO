@@ -774,7 +774,7 @@
           <p id="az-aviso-sec" class="cp-aviso" hidden></p>
           <button type="button" class="panel az-invita" id="az-invita">
             <b>Sube un anuncio y DELTA te dice si vende</b>
-            <small class="tenue">Imagen o video, tuyo, de un cliente o de la competencia. Lo califica del 1 al 5 en gancho, mensaje, oferta, llamada a la acción y confianza, y te da qué corregir, ganchos nuevos y el texto mejorado.</small>
+            <small class="tenue">Imagen o video, tuyo, de un cliente o de la competencia. Lo califica del 1 al 5 en gancho, guion, llamada a la acción, ritmo y visual, te dice qué te está costando dinero y, con 4 preguntas rápidas, te da tu error #1 y 3 ganchos nuevos listos para usar.</small>
           </button>
           <div class="panel">
             <div class="ag-cabeza"><h2>Anuncios analizados</h2><span class="tb-hora" id="az-lista-n"></span></div>
@@ -1074,39 +1074,65 @@
         <label>Texto que acompaña al anuncio (opcional) <textarea id="az-texto" rows="3" maxlength="2000" placeholder="Pega aquí el texto del anuncio, si lo tienes"></textarea></label>
       </div>
 
+      <!-- Mientras DELTA trabaja -->
+      <div id="az-cargando" class="az-cargando" hidden>
+        <div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div>
+        <b id="az-carga-titulo">Analizando tu anuncio…</b>
+        <span id="az-carga-txt" class="tenue">Revisando el gancho…</span>
+        <div class="az-carga-barra"><progress id="az-barra" max="100" value="0"></progress><small id="az-barra-n">0%</small></div>
+        <small class="tenue" id="az-carga-pie">Esto puede tardar de 30 a 60 segundos.</small>
+      </div>
+
+      <!-- Diagnóstico -->
       <div id="az-paso2" hidden>
         <div class="az-cabeza">
           <div class="az-mini" id="az-mini"></div>
+          <div class="az-aro-caja" id="az-nota"></div>
           <div class="az-total">
-            <div class="az-nota" id="az-nota"></div>
-            <p id="az-veredicto"></p>
+            <small class="az-etiqueta">Diagnóstico</small>
+            <p class="az-titular" id="az-veredicto"></p>
+            <p class="az-resumen" id="az-resumen"></p>
             <small class="tenue" id="az-quien"></small>
           </div>
         </div>
+        <div id="az-segundos-caja" class="az-segundos"><b>Primeros 3 segundos</b><p class="az-p" id="az-segundos"></p></div>
+        <h3>Punto por punto</h3>
         <div class="az-dims" id="az-dims"></div>
-        <div class="az-rejilla">
-          <div>
-            <h3>Qué corregir primero</h3>
-            <ol class="az-corregir" id="az-corregir"></ol>
-            <div id="az-bueno-caja"><h3>Lo que sí funciona</h3><ul class="az-bueno" id="az-bueno"></ul></div>
-            <div id="az-riesgos-caja"><h3>Ojo con Meta y COFEPRIS</h3><ul class="az-riesgos" id="az-riesgos"></ul></div>
-          </div>
-          <div>
-            <div id="az-segundos-caja"><h3>Primeros 3 segundos</h3><p class="az-p" id="az-segundos"></p></div>
-            <h3>Ganchos nuevos</h3>
-            <ul class="az-ganchos" id="az-ganchos"></ul>
-            <h3>Texto mejorado</h3>
-            <div class="az-mejorado"><p id="az-mejorado"></p><button type="button" class="tb-link" id="az-copiar">Copiar</button></div>
-            <small class="tenue" id="az-publico"></small>
-          </div>
+        <div id="az-riesgos-caja"><h3>Ojo con Meta y COFEPRIS</h3><ul class="az-riesgos" id="az-riesgos"></ul></div>
+
+        <button type="button" class="az-invita-rep" id="az-preguntar">
+          <span><b>Tu reporte personalizado</b><small class="tenue">Contesta 4 preguntas rápidas y DELTA te dice el error #1 que te está quemando presupuesto y te reescribe los ganchos y la llamada a la acción.</small></span>
+          <span class="az-invita-btn">Empezar · 1 minuto →</span>
+        </button>
+
+        <div id="az-reporte" class="az-reporte" hidden>
+          <div class="az-rep-cabeza"><h3>Tu reporte personalizado</h3><button type="button" class="tb-link" id="az-cambiar">Cambiar respuestas</button></div>
+          <div class="az-chips" id="az-chips"></div>
+          <div class="az-error1"><small>Tu error #1 que quema presupuesto</small><b id="az-error-titulo"></b><p id="az-error-texto"></p></div>
+          <h3>Reescritura lista para usar</h3>
+          <ul class="az-hooks" id="az-hooks"></ul>
+          <h3>Texto completo para Meta</h3>
+          <div class="az-mejorado"><p id="az-mejorado"></p><button type="button" class="tb-link" data-copiar="texto">Copiar</button></div>
+          <small class="tenue" id="az-publico"></small>
         </div>
+      </div>
+
+      <!-- 4 preguntas rápidas -->
+      <div id="az-paso3" class="az-preguntas" hidden>
+        <div class="az-q-cabeza"><small id="az-q-n">Pregunta 1 de 4</small><progress id="az-q-barra" max="4" value="1"></progress></div>
+        <h3 class="az-q-titulo" id="az-q-titulo"></h3>
+        <p class="tenue az-q-sub" id="az-q-sub"></p>
+        <div class="az-q-opciones" id="az-q-opciones"></div>
+        <div class="az-q-libre" id="az-q-libre" hidden><input id="az-q-texto" type="text" maxlength="300" aria-label="Tu respuesta" /></div>
       </div>
 
       <p id="az-msg" class="error" hidden></p>
       <div class="botones">
         <button type="button" id="az-borrar" class="peligro" hidden>Borrar</button>
+        <button type="button" id="az-atras" hidden>Atrás</button>
         <button type="button" id="az-cerrar">Cerrar</button>
         <button type="button" id="az-otro" hidden>Analizar otro</button>
+        <button type="button" id="az-sig" class="primario" hidden>Siguiente</button>
         <button type="submit" id="az-ir" class="primario">Que DELTA lo califique</button>
       </div>
     </form>
