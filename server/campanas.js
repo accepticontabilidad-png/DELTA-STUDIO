@@ -180,7 +180,7 @@ async function pedirPropuesta(ctx) {
   const { c, objetivo, oferta, presupuesto_diario, dias, indicaciones, funciono } = ctx;
   const r = await claude.messages.create({
     model: MODELO(),
-    max_tokens: 3000,
+    max_tokens: 16000,
     system: `Eres trafficker y copywriter senior de DELTA Marketing, una agencia de marketing médico en México (clínicas, doctores, salud y bienestar). Armas campañas de Meta (Facebook e Instagram) que venden, para negocios locales.
 Reglas:
 - Español de México, cálido y directo. Gancho fuerte en la primera línea. Nada de relleno ni emojis de más (1 o 2 está bien).
@@ -189,7 +189,8 @@ Reglas:
 - La imagen: una foto realista y profesional que detenga el scroll; sin texto dentro (Meta castiga el texto en la imagen).
 - Nunca inventes cifras del cliente.`,
     tools: [{ name: "proponer_campana", description: "Entrega la campaña propuesta", input_schema: ESQUEMA }],
-    tool_choice: { type: "tool", name: "proponer_campana" },
+    // Sonnet 5.5 y Opus 5.5 no aceptan forzar una herramienta (dan error 400): se pide en el mensaje.
+    tool_choice: { type: "auto" },
     messages: [{
       role: "user",
       content: `Cliente: ${c.nombre}${c.industria ? ` (${c.industria})` : ""}
@@ -202,7 +203,7 @@ Presupuesto: $${presupuesto_diario} al día${dias ? ` durante ${dias} días` : "
 ${indicaciones ? `Indicaciones del dueño: ${indicaciones}\n` : ""}Lo que ya le funcionó a este cliente en Meta:
 ${funciono.length ? funciono.join("\n") : "(todavía no hay campañas con resultados para comparar)"}
 
-Arma la campaña.`,
+Arma la campaña. Entrégala solo llamando a la herramienta proponer_campana.`,
     }],
   });
   const bloque = r.content.find((b) => b.type === "tool_use");

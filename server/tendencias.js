@@ -246,13 +246,14 @@ ${JSON.stringify(senales).slice(0, 9000)}
 
 Ideas que ya se propusieron antes (no las repitas): ${usadas.join(" | ") || "ninguna"}.
 
-Propón de 4 a 6 ideas de contenido para sus redes, listas para producir. Prioriza lo que está funcionando en Instagram en su nicho (adapta el formato y el ángulo, nunca copies) y las búsquedas o noticias que tocan su tema. Si las señales son pocas, completa con fechas y temporadas de las próximas semanas. Español de México, natural y cálido. Respeta la publicidad sanitaria (COFEPRIS): nada de prometer curas ni resultados garantizados.`;
+Propón de 4 a 6 ideas de contenido para sus redes, listas para producir. Prioriza lo que está funcionando en Instagram en su nicho (adapta el formato y el ángulo, nunca copies) y las búsquedas o noticias que tocan su tema. Si las señales son pocas, completa con fechas y temporadas de las próximas semanas. Español de México, natural y cálido. Respeta la publicidad sanitaria (COFEPRIS): nada de prometer curas ni resultados garantizados. Entrega las ideas solo llamando a la herramienta guardar_ideas.`;
   const r = await claude.messages.create({
     model: MODELO,
-    max_tokens: 4000,
+    max_tokens: 16000,
     system: "Eres el departamento de Tendencias de una agencia boutique de marketing médico en México. Conviertes lo que se está moviendo en redes y búsquedas en ideas de contenido concretas y fáciles de grabar. Nunca inventes datos ni cifras.",
     tools: [{ name: "guardar_ideas", description: "Guarda las ideas propuestas.", input_schema: IDEAS_SCHEMA }],
-    tool_choice: { type: "tool", name: "guardar_ideas" },
+    // Sonnet 5.5 y Opus 5.5 no aceptan forzar una herramienta (dan error 400): se pide en el mensaje.
+    tool_choice: { type: "auto" },
     messages: [{ role: "user", content: pedido }],
   });
   const uso = r.content.find((b) => b.type === "tool_use");

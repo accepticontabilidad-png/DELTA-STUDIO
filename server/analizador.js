@@ -85,7 +85,7 @@ const ESQUEMA = {
       description: "Calificación de 1 (muy mal) a 5 (excelente) en cada aspecto, con un comentario corto y concreto (máx. 200 caracteres) que diga lo que se ve en ESTE anuncio.",
       properties: Object.fromEntries(Object.keys(DIMENSIONES).map((k) => [k, {
         type: "object",
-        properties: { calificacion: { type: "integer", minimum: 1, maximum: 5 }, comentario: { type: "string" } },
+        properties: { calificacion: { type: "integer", description: "De 1 a 5" }, comentario: { type: "string" } },
         required: ["calificacion", "comentario"],
         additionalProperties: false,
       }])),
@@ -134,7 +134,7 @@ async function pedirCalificacion(ctx) {
   ].filter(Boolean).join("\n\n");
   const r = await claude.messages.create({
     model: MODELO(),
-    max_tokens: 3000,
+    max_tokens: 16000,
     system: `Eres directora creativa y trafficker senior de DELTA Marketing, una agencia de marketing médico en México (clínicas, doctores, salud y bienestar). Calificas anuncios de Meta (Facebook e Instagram) con ojo de experta: lo que detiene el scroll, lo que se entiende en 3 segundos y lo que hace que la gente escriba.
 Cómo calificas (1 a 5, sé exigente: un 5 es raro, un anuncio normal es 3):
 - Gancho: ¿detiene el scroll? Imagen o primeros 3 segundos, primera línea del texto.
@@ -144,12 +144,13 @@ Cómo calificas (1 a 5, sé exigente: un 5 es raro, un anuncio normal es 3):
 - Confianza y reglas: prueba social, doctor real, ubicación; y que cumpla Meta y COFEPRIS (sin promesas de cura, sin antes/después, sin "el mejor", sin precios inventados).
 Reglas: español de México, cálido y directo, sin tecnicismos (di "costo por mensaje", no "CPL"). Habla de lo que de verdad ves en el anuncio. Nunca inventes cifras ni resultados del cliente. Si algo no se alcanza a ver, dilo.`,
     tools: [{ name: "calificar_anuncio", description: "Entrega la calificación del anuncio", input_schema: ESQUEMA }],
-    tool_choice: { type: "tool", name: "calificar_anuncio" },
+    // Sonnet 5.5 y Opus 5.5 no aceptan forzar una herramienta (dan error 400): se pide en el mensaje.
+    tool_choice: { type: "auto" },
     messages: [{
       role: "user",
       content: [
         ...cuadros.map((x) => ({ type: "image", source: { type: "base64", media_type: x.mime, data: x.buf.toString("base64") } })),
-        { type: "text", text: `${datos}\n\nCalifica este anuncio.` },
+        { type: "text", text: `${datos}\n\nCalifica este anuncio. Entrega tu respuesta solo llamando a la herramienta calificar_anuncio.` },
       ],
     }],
   });
