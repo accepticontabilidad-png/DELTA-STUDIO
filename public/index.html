@@ -778,9 +778,20 @@
             <b>Sube un anuncio y DELTA te dice si vende</b>
             <small class="tenue">Imagen o video, tuyo, de un cliente o de la competencia. Lo califica del 1 al 5 en gancho, guion, llamada a la acción, ritmo y visual, te dice qué te está costando dinero y, con 4 preguntas rápidas, te da tu error #1 y 3 ganchos nuevos listos para usar.</small>
           </button>
+          <div class="az-kpis" id="az-kpis" hidden></div>
+          <div class="az-fila" id="az-graficas" hidden>
+            <div class="panel az-g-dims">
+              <div class="ag-cabeza"><h2>Dónde fallan tus anuncios</h2><span class="tb-hora">Promedio de 5</span></div>
+              <div id="az-g-dims"></div>
+            </div>
+            <div class="panel az-g-semaforo">
+              <div class="ag-cabeza"><h2>Semáforo</h2></div>
+              <div id="az-g-semaforo"></div>
+            </div>
+          </div>
           <div class="panel">
             <div class="ag-cabeza"><h2>Anuncios analizados</h2><span class="tb-hora" id="az-lista-n"></span></div>
-            <ul id="az-lista" class="az-lista az-rejilla-lista"></ul>
+            <ul id="az-lista" class="az-lista az-tarjetas"></ul>
           </div>
           <p class="tenue chico tb-nota">DELTA solo califica: no publica ni cambia nada en Meta. En los videos mira varios momentos y, si la voz de DELTA está configurada, también oye lo que se dice.</p>
         </div>
@@ -798,14 +809,21 @@
         <div class="tablero az-tablero">
           <p id="rd-aviso" class="cp-aviso" hidden></p>
           <div class="panel rd-estado" id="rd-estado" hidden></div>
-          <div class="panel">
-            <div class="ag-cabeza"><h2>Competencia de <span id="rd-cliente-nombre"></span></h2><span class="tb-hora" id="rd-comp-n"></span></div>
-            <div class="te-chips rd-chips" id="rd-comp"></div>
-            <form class="rd-agregar" id="rd-form-comp">
-              <input id="rd-fuente" type="text" maxlength="400" placeholder="Link de Facebook, nombre o tema (ej. dentista Puebla)" aria-label="Competidor" />
-              <button type="submit" class="tb-link">Agregar</button>
-            </form>
-            <small class="tenue rd-ayuda">Lo más preciso es el link de su página de Facebook. Con un nombre o un tema, DELTA busca en México todos los anuncios que lo mencionan.</small>
+          <div class="az-kpis rd-kpis" id="rd-kpis"></div>
+          <div class="az-fila">
+            <div class="panel">
+              <div class="ag-cabeza"><h2>Competencia de <span id="rd-cliente-nombre"></span></h2><span class="tb-hora" id="rd-comp-n"></span></div>
+              <div class="rd-comp" id="rd-comp"></div>
+              <form class="rd-agregar" id="rd-form-comp">
+                <input id="rd-fuente" type="text" maxlength="400" placeholder="Link de Facebook, nombre o tema (ej. dentista Puebla)" aria-label="Competidor" />
+                <button type="submit" class="tb-link">Agregar</button>
+              </form>
+              <small class="tenue rd-ayuda">Lo más preciso es el link de su página de Facebook. Con un nombre o un tema, DELTA busca en México todos los anuncios que lo mencionan.</small>
+            </div>
+            <div class="panel">
+              <div class="ag-cabeza"><h2>Quién lleva más tiempo pagando</h2><span class="tb-hora">Días activos</span></div>
+              <div id="rd-ranking"></div>
+            </div>
           </div>
           <div class="panel rd-patrones" id="rd-patrones" hidden></div>
           <div class="panel">

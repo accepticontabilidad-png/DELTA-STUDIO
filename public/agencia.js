@@ -1586,12 +1586,85 @@ export function iniciarAgencia(h) {
     const lista = infoAn.analisis || [];
     $("#az-invita").hidden = lista.length > 0 || Boolean(filtroAz);
     $("#az-lista-n").textContent = lista.length ? `${lista.length}` : "";
-    $("#az-lista").innerHTML = lista.length ? lista.map((a) => `<li class="az-item" data-az="${a.id}" tabindex="0" role="button">
-        <span class="az-item-img">${a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="" loading="lazy" />` : ""}${a.tipo === "video" ? `<i class="az-play" aria-hidden="true">▶</i>` : ""}</span>
-        <span class="pg-linea-txt"><b>${esc(a.nombre || (a.tipo === "video" ? "Video" : "Imagen"))}</b><small>${esc([a.cliente, fechaCorta(a.creado)].filter(Boolean).join(" · "))}</small><small class="tenue">${esc(a.veredicto || "")}</small></span>
-        <span class="az-chip n-${a.nivel}">${notaTxt(a.calificacion)}</span>
-      </li>`).join("") : `<li class="pg-vacio">${filtroAz ? "Todavía no hay anuncios analizados de este cliente." : "Todavía no has analizado ningún anuncio."}</li>`;
+    pintarResumenAn(lista);
+    $("#az-lista").innerHTML = lista.length ? lista.map(tarjetaAn).join("") : `<li class="pg-vacio">${filtroAz ? "Todavía no hay anuncios analizados de este cliente." : "Todavía no has analizado ningún anuncio."}</li>`;
   }
+
+  // Nombres cortos de los 5 puntos (en imágenes "guion" es el mensaje y "ritmo" la lectura rápida)
+  const DIM_AN = { gancho: "Gancho", guion: "Guion / mensaje", llamada: "Llamada a la acción", ritmo: "Ritmo", visual: "Visual" };
+  const DIM_AN_CORTO = { gancho: "Gancho", guion: "Guion", llamada: "CTA", ritmo: "Ritmo", visual: "Visual" };
+
+  function tarjetaAn(a) {
+    const dims = a.dimensiones || [];
+    return `<li class="az-tarjeta" data-az="${a.id}" tabindex="0" role="button" aria-label="Ver análisis de ${esc(a.nombre || "anuncio")}">
+      <span class="az-t-img">${a.miniatura_url ? `<img src="${esc(a.miniatura_url)}" alt="" loading="lazy" />` : ""}${a.tipo === "video" ? `<i class="az-t-tipo">▶ Video</i>` : `<i class="az-t-tipo">Imagen</i>`}
+        <span class="az-t-nota n-${a.nivel}">${notaTxt(a.calificacion)}<small>/5</small></span></span>
+      <span class="az-t-cuerpo">
+        <b class="az-t-nombre">${esc(a.nombre || (a.tipo === "video" ? "Video" : "Imagen"))}</b>
+        <small class="tenue">${esc([a.cliente, fechaCorta(a.creado)].filter(Boolean).join(" · "))}</small>
+        <span class="az-t-titular">${esc(a.veredicto || "")}</span>
+        <span class="az-t-dims">${dims.map((d) => `<span title="${esc(DIM_AN[d.clave] || d.nombre)}: ${d.calificacion}/5"><small>${esc(DIM_AN_CORTO[d.clave] || d.nombre)}</small><i class="az-barra-dim"><i class="w-${d.calificacion} n-${nivelDe(d.calificacion)}"></i></i></span>`).join("")}</span>
+      </span>
+    </li>`;
+  }
+
+  // Resumen arriba: cuántos, promedio, semáforo y en qué punto fallan más
+  function pintarResumenAn(lista) {
+    const hay = lista.length > 0;
+    $("#az-kpis").hidden = !hay;
+    $("#az-graficas").hidden = !hay;
+    if (!hay) return;
+    const n = lista.length;
+    const prom = lista.reduce((s, a) => s + Number(a.calificacion || 0), 0) / n;
+    const cuenta = { verde: 0, amarillo: 0, rojo: 0 };
+    lista.forEach((a) => { cuenta[a.nivel] = (cuenta[a.nivel] || 0) + 1; });
+    const mes = new Date().toISOString().slice(0, 7);
+    const esteMes = lista.filter((a) => String(a.creado || "").startsWith(mes)).length;
+    const porDim = Object.keys(DIM_AN).map((k) => {
+      const v = lista.map((a) => (a.dimensiones || []).find((d) => d.clave === k)?.calificacion).filter(Boolean);
+      return { clave: k, nombre: DIM_AN[k], prom: v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0 };
+    });
+    const flojo = [...porDim].sort((a, b) => a.prom - b.prom)[0];
+    const fuerte = [...porDim].sort((a, b) => b.prom - a.prom)[0];
+    const orden = [...lista].sort((a, b) => b.calificacion - a.calificacion);
+    const mejor = orden[0], urge = orden[orden.length - 1];
+    const pct = (x) => Math.round((x / n) * 100);
+    $("#az-kpis").innerHTML = [
+      kpiAn("Anuncios analizados", `${n}`, esteMes ? `${esteMes} este mes` : "Ninguno este mes"),
+      kpiAn("Calificación promedio", `${notaTxt(prom)}<small> /5</small>`, prom >= 4 ? "Van bien" : prom >= 3 ? "Se pueden mejorar" : "Están perdiendo dinero", nivelDe(prom)),
+      kpiAn("Listos para pautar", `${cuenta.verde}<small> de ${n}</small>`, "4 o más de calificación", "verde"),
+      kpiAn("Hay que corregir", `${cuenta.rojo}<small> de ${n}</small>`, "Menos de 3: queman presupuesto", cuenta.rojo ? "rojo" : ""),
+    ].join("");
+    $("#az-g-dims").innerHTML = `<div class="az-g-barras">${porDim.map((d) => {
+      const nv = nivelDe(d.prom);
+      return `<div class="az-g-fila${d.clave === flojo.clave ? " flojo" : ""}"><span>${esc(d.nombre)}</span><i class="az-g-pista"><i class="n-${nv}" data-ancho="${((d.prom / 5) * 100).toFixed(1)}"></i></i><b class="t-${nv}">${notaTxt(d.prom)}</b></div>`;
+    }).join("")}</div>
+      <p class="az-g-nota"><b>Lo más flojo: ${esc(flojo.nombre.toLowerCase())}.</b> ${flojo.clave === fuerte.clave ? "" : `Lo mejor: ${esc(fuerte.nombre.toLowerCase())}. `}Empieza por ahí: es donde más dinero se escapa.</p>`;
+    anchos($("#az-g-dims"));
+    const r = 52, largo = 2 * Math.PI * r;
+    let acum = 0;
+    const arcos = ["verde", "amarillo", "rojo"].filter((k) => cuenta[k]).map((k) => {
+      const l = (cuenta[k] / n) * largo;
+      const arco = `<circle class="az-dona-${k}" cx="60" cy="60" r="${r}" stroke-dasharray="${Math.max(l - 3, 0.1).toFixed(1)} ${largo.toFixed(1)}" stroke-dashoffset="${(-acum).toFixed(1)}" transform="rotate(-90 60 60)" />`;
+      acum += l;
+      return arco;
+    }).join("");
+    $("#az-g-semaforo").innerHTML = `<div class="az-semaforo">
+        <div class="az-dona"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="az-aro-fondo" cx="60" cy="60" r="${r}" />${arcos}</svg><span><b>${n}</b><small>anuncios</small></span></div>
+        <ul class="az-leyenda">
+          <li><i class="az-punto n-verde"></i>Listos <b>${cuenta.verde}</b><small>${pct(cuenta.verde)}%</small></li>
+          <li><i class="az-punto n-amarillo"></i>A mejorar <b>${cuenta.amarillo}</b><small>${pct(cuenta.amarillo)}%</small></li>
+          <li><i class="az-punto n-rojo"></i>Corregir ya <b>${cuenta.rojo}</b><small>${pct(cuenta.rojo)}%</small></li>
+        </ul>
+      </div>
+      <div class="az-extremos">
+        ${n > 1 ? `<button type="button" class="az-extremo" data-az="${mejor.id}"><small>El mejor</small><b>${esc(mejor.nombre || "Anuncio")}</b><span class="az-chip n-${mejor.nivel}">${notaTxt(mejor.calificacion)}</span></button>` : ""}
+        <button type="button" class="az-extremo" data-az="${urge.id}"><small>${n > 1 ? "El que más urge" : "Tu anuncio"}</small><b>${esc(urge.nombre || "Anuncio")}</b><span class="az-chip n-${urge.nivel}">${notaTxt(urge.calificacion)}</span></button>
+      </div>`;
+  }
+  // La seguridad de DELTA no deja poner estilos en el HTML: los anchos de las barras se ponen aquí
+  const anchos = (raiz) => raiz.querySelectorAll("[data-ancho]").forEach((x) => { x.style.width = `${x.dataset.ancho}%`; });
+  const kpiAn = (nombre, valor, pie, nivel = "") => `<div class="tb-kpi az-kpi${nivel ? ` k-${nivel}` : ""}"><span class="tb-kpi-nombre">${esc(nombre)}</span><b>${valor}</b><span class="tb-kpi-mes">${esc(pie)}</span></div>`;
 
   const mensajeAn = (txt, ok = false) => { const m = $("#az-msg"); m.textContent = txt || ""; m.hidden = !txt; m.classList.toggle("ok", ok); };
 
@@ -2000,6 +2073,7 @@ export function iniciarAgencia(h) {
     try { await api(`/analisis/${anActual.id}`, { method: "DELETE" }); $("#dlg-analizar").close(); cargarAnalisis().catch(() => {}); } catch (err) { mensajeAn(err.message); }
   });
   $("#az-lista").addEventListener("click", (e) => { const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
+  $("#az-g-semaforo").addEventListener("click", (e) => { const b = e.target.closest("[data-az]"); if (b) verAnalisis(b.dataset.az); });
   $("#az-lista").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const li = e.target.closest("[data-az]"); if (li) verAnalisis(li.dataset.az); });
 
   // =====================================================================
@@ -2038,9 +2112,13 @@ export function iniciarAgencia(h) {
     $("#rd-cliente-nombre").textContent = r.cliente?.nombre || "tu cliente";
     const comp = r.competidores || [];
     $("#rd-comp-n").textContent = comp.length ? `${comp.length} de ${r.max_competidores}` : "";
+    const previos = comp.length ? [] : [...new Set(r.ultima?.fuentes || [])];
     $("#rd-comp").innerHTML = comp.length
-      ? comp.map((c) => `<span class="te-chip rd-chip">${c.tipo === "pagina" ? enlaceExt(c.fuente, esc(nombreFuente(c.fuente))) : `“${esc(c.fuente)}”`}<button type="button" class="rd-quitar" data-rd-quitar="${c.id}" aria-label="Quitar ${esc(c.fuente)}">×</button></span>`).join("")
-      : `<span class="tenue">Todavía no hay competidores. Agrega 2 o 3 para empezar.</span>`;
+      ? comp.map((c) => tarjetaComp(c)).join("")
+      : previos.length
+        ? `<div class="rd-comp-vacio"><b>Ahorita no estás vigilando a nadie.</b><small class="tenue">En la última búsqueda vigilabas a ${previos.length === 1 ? "este" : `estos ${previos.length}`}. Tócalos para volver a agregarlos.</small>
+            <div class="rd-previos">${previos.map((f) => `<button type="button" class="rd-previo" data-rd-readd="${esc(f)}">+ ${esc(/^https?:\/\//.test(f) ? nombreFuente(f) : `“${f}”`)}</button>`).join("")}</div></div>`
+        : `<div class="rd-comp-vacio"><b>Todavía no vigilas a nadie.</b><small class="tenue">Agrega 2 o 3 competidores: su página de Facebook o un tema como “cardiólogo Puebla”.</small></div>`;
     $("#rd-form-comp").hidden = comp.length >= (r.max_competidores || 8);
 
     // Estado de la búsqueda
@@ -2058,11 +2136,7 @@ export function iniciarAgencia(h) {
       est.hidden = false;
       est.className = "panel rd-estado error";
       est.innerHTML = `<b>La última búsqueda no se pudo hacer</b><small>${esc(u.error || "")}</small>`;
-    } else {
-      est.hidden = false;
-      est.className = "panel rd-estado";
-      est.innerHTML = `<b>${u.aprobados ? `${u.aprobados} anuncio${u.aprobados === 1 ? "" : "s"} con ${r.dias_minimos}+ días activos` : `Ningún anuncio lleva ${r.dias_minimos}+ días activo`}</b><small class="tenue">Última búsqueda: ${esc(fechaCorta(u.terminado || u.creado))} · revisó ${Number(u.encontrados || 0)} anuncios${u.costo_usd ? ` · costó ${Number(u.costo_usd).toFixed(2)} USD en Apify` : ""}${!u.aprobados ? ". Prueba con más competidores o con un tema más amplio." : ""}</small>`;
-    }
+    } else { est.hidden = true; }
     clearTimeout(relojRd);
     if (busy) relojRd = setTimeout(() => { if (location.hash === "#/radar") cargarRadar().catch(() => {}); }, 10e3);
 
@@ -2070,14 +2144,19 @@ export function iniciarAgencia(h) {
     const p = r.patrones;
     $("#rd-patrones").hidden = !p;
     if (p) {
-      $("#rd-patrones").innerHTML = `<div class="ag-cabeza"><h2>Lo que le funciona a la competencia</h2></div>
-        <p class="rd-resumen">${esc(p.resumen)}</p>
-        ${p.repetir?.length ? `<ul class="rd-repetir">${p.repetir.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-        ${p.hueco ? `<div class="rd-hueco"><small>El hueco que nadie aprovecha</small><p>${esc(p.hueco)}</p></div>` : ""}`;
+      $("#rd-patrones").innerHTML = `<div class="ag-cabeza"><h2>Lo que le funciona a la competencia</h2><span class="tb-hora">Lo explica DELTA</span></div>
+        <div class="rd-pat">
+          <div class="rd-pat-izq">
+            <p class="rd-resumen">${esc(p.resumen)}</p>
+            ${p.repetir?.length ? `<ol class="rd-repetir">${p.repetir.map((x) => `<li><i aria-hidden="true">✓</i><span>${esc(x)}</span></li>`).join("")}</ol>` : ""}
+          </div>
+          ${p.hueco ? `<div class="rd-hueco"><span class="rd-hueco-icono" aria-hidden="true">💡</span><small>Tu oportunidad: el hueco que nadie aprovecha</small><p>${esc(p.hueco)}</p></div>` : ""}
+        </div>`;
     }
 
     // Tarjetas
     const tab = r.tablero || [], enc = r.encontrados || [];
+    pintarResumenRd(r, comp, [...tab, ...enc], u);
     $("#rd-n-tablero").textContent = tab.length || "";
     $("#rd-n-encontrados").textContent = enc.length || "";
     document.querySelectorAll("[data-rd-vista]").forEach((b) => b.classList.toggle("activa", b.dataset.rdVista === vistaRd));
@@ -2086,6 +2165,47 @@ export function iniciarAgencia(h) {
       : `<p class="pg-vacio rd-vacio">${vistaRd === "tablero"
         ? (enc.length ? "Tu tablero está vacío. En “Encontrados” toca “Guardar en tablero” en los que quieras tener a la mano." : "Aquí se guardan los anuncios de la competencia que quieras tener a la mano. Agrega competidores y toca “Buscar ahora”.")
         : "Todavía no hay anuncios encontrados. Agrega competidores y toca “Buscar ahora”."}</p>`;
+  }
+
+  function tarjetaComp(c) {
+    const pagina = c.tipo === "pagina";
+    const nombre = pagina ? nombreFuente(c.fuente) : c.fuente;
+    return `<div class="rd-comp-card">
+      <span class="rd-avatar${pagina ? "" : " tema"}" aria-hidden="true">${pagina ? esc((nombre.match(/[\p{L}\p{N}]/u)?.[0] || "?").toUpperCase()) : "#"}</span>
+      <span class="rd-comp-txt"><b>${pagina ? enlaceExt(c.fuente, esc(nombre)) : `“${esc(nombre)}”`}</b><small class="tenue">${pagina ? "Página de Facebook" : "Tema en la Biblioteca de anuncios"}</small></span>
+      <button type="button" class="rd-quitar" data-rd-quitar="${c.id}" aria-label="Quitar ${esc(nombre)}">×</button>
+    </div>`;
+  }
+
+  // Resumen arriba (estilo tablero) y quién lleva más tiempo pagando
+  function pintarResumenRd(r, comp, todos, u) {
+    const dmin = r.dias_minimos || 90;
+    const probados = todos.filter((a) => Number(a.dias) >= dmin);
+    const viejo = [...todos].sort((a, b) => (b.dias || 0) - (a.dias || 0))[0];
+    const paginas = new Set(todos.map((a) => a.pagina).filter(Boolean)).size;
+    const busy = u && (u.estado === "buscando" || u.estado === "analizando");
+    $("#rd-kpis").innerHTML = [
+      kpiAn("Vigilando", `${comp.length}<small> de ${r.max_competidores || 8}</small>`, comp.length ? (comp.length < 2 ? "Agrega 1 o 2 más" : "Listos para buscar") : "Agrega 2 o 3", comp.length ? "" : "amarillo"),
+      kpiAn("Anuncios encontrados", `${todos.length}`, paginas ? `De ${paginas} página${paginas === 1 ? "" : "s"}` : "Toca “Buscar ahora”"),
+      kpiAn(`Probados ${dmin}+ días`, `${probados.length}`, "Les deja dinero: por eso siguen", probados.length ? "verde" : ""),
+      kpiAn("El que más lleva", viejo ? `${Number(viejo.dias)}<small> días</small>` : "—", viejo ? viejo.pagina || "" : "Aún sin anuncios", viejo && viejo.dias >= 180 ? "verde" : ""),
+      kpiAn("Última búsqueda", u ? esc(fechaCorta(u.terminado || u.creado)) : "—", busy ? "Buscando ahora…" : u ? `Revisó ${Number(u.encontrados || 0)} · ${Number(u.costo_usd || 0).toFixed(2)} USD` : "Nunca"),
+    ].join("");
+    const top = [...todos].sort((a, b) => (b.dias || 0) - (a.dias || 0)).slice(0, 6);
+    const max = Math.max(dmin * 2, ...top.map((a) => Number(a.dias) || 0));
+    $("#rd-ranking").innerHTML = top.length ? `<div class="rd-rank">
+        ${top.map((a) => {
+          const nv = a.dias >= 180 ? "verde" : a.dias >= dmin ? "amarillo" : "gris";
+          return `<button type="button" class="rd-rank-fila" data-rd-ir="${a.id}"><span class="rd-rank-quien"><b>${esc(a.pagina || "Anuncio")}</b><small class="tenue">${esc(FORMATO_RD[a.formato] || "")}${a.guardado ? " · en tu tablero" : ""}</small></span>
+            <i class="rd-rank-pista"><i class="n-${nv}" data-ancho="${(((Number(a.dias) || 0) / max) * 100).toFixed(1)}"></i></i><b class="rd-rank-n">${Number(a.dias)}</b></button>`;
+        }).join("")}
+        <span class="rd-rank-marca" data-izq="${((dmin / max) * 100).toFixed(1)}"><small>${dmin} días</small></span>
+      </div>
+      <p class="rd-rank-nota tenue"><i class="az-punto n-verde"></i> 180+ días: probadísimo <i class="az-punto n-amarillo"></i> ${dmin}+ días: ya funciona</p>`
+      : `<p class="pg-vacio">Cuando busques, aquí verás qué anuncios de la competencia llevan más tiempo prendidos. Entre más días, más seguro es que les deja dinero.</p>`;
+    anchos($("#rd-ranking"));
+    const marca = $("#rd-ranking .rd-rank-marca");
+    if (marca) marca.style.setProperty("--izq", marca.dataset.izq);
   }
 
   function nombreFuente(url) {
@@ -2145,6 +2265,12 @@ export function iniciarAgencia(h) {
     catch (err) { fallaRd(err); }
   });
   $("#rd-comp").addEventListener("click", async (e) => {
+    const re = e.target.closest("[data-rd-readd]");
+    if (re) {
+      re.disabled = true;
+      try { await api("/radar/competidores", { method: "POST", body: { cliente: clienteRd, fuente: re.dataset.rdReadd } }); errorRd = ""; await cargarRadar(); } catch (err) { fallaRd(err); }
+      return;
+    }
     const b = e.target.closest("[data-rd-quitar]");
     if (!b) return;
     try { await api(`/radar/competidores/${b.dataset.rdQuitar}`, { method: "DELETE" }); await cargarRadar(); } catch (err) { fallaRd(err); }
@@ -2157,6 +2283,15 @@ export function iniciarAgencia(h) {
     errorRd = "";
     try { await api("/radar/buscar", { method: "POST", body: { cliente: clienteRd } }); vistaRd = "encontrados"; await cargarRadar().catch(() => {}); }
     catch (err) { await cargarRadar().catch(() => {}); fallaRd(err); }
+  });
+  $("#rd-ranking").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rd-ir]");
+    if (!b || !ultimoRd) return;
+    const enTablero = (ultimoRd.tablero || []).some((a) => String(a.id) === b.dataset.rdIr);
+    vistaRd = enTablero ? "tablero" : "encontrados";
+    pintarRadar(ultimoRd);
+    const card = document.querySelector(`#rd-anuncios [data-rd="${b.dataset.rdIr}"]`);
+    if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("brilla"); setTimeout(() => card.classList.remove("brilla"), 1600); }
   });
   document.querySelector(".rd-pestanas").addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd-vista]");
