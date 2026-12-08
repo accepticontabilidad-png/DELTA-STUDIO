@@ -57,7 +57,7 @@ test("tablero y reporte por fechas: anuncios de Meta y prospectos del CRM", asyn
 
 test("utilidad: valor promedio y margen del cliente", async () => {
   const c = agencia.crearCliente({ nombre: "Sonrisa" });
-  assert.deepEqual(crm.utilidadConfig(c.id), { cliente: "Sonrisa", cliente_id: c.id, ticket: null, margen: null });
+  assert.deepEqual(crm.utilidadConfig(c.id), { cliente: "Sonrisa", cliente_id: c.id, ticket: null, margen: null, ventas_por: "llegada" });
   const k = crm.guardarUtilidad({ cliente: c.id, ticket: "$4,500", margen: "60 %" });
   assert.equal(k.ticket, 4500);
   assert.equal(k.margen, 60);
@@ -67,7 +67,7 @@ test("utilidad: valor promedio y margen del cliente", async () => {
   crm.actualizarProspecto(p.id, { etapa: "venta" });
   const hoy = ahoraLocalISO().slice(0, 10);
   const r = await reporteCrm({ cliente: c.id, desde: hoy, hasta: hoy });
-  assert.deepEqual(r.utilidad, { ticket: 4500, margen: null });
+  assert.deepEqual(r.utilidad, { ticket: 4500, margen: null, ventas_por: "llegada" });
   assert.equal(r.prospectos[0].ticket, 4500);
   assert.equal(r.prospectos[0].valor, 0);
 });

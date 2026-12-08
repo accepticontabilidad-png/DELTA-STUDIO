@@ -492,7 +492,7 @@ export async function leerChats(fuenteId, { max = 40 } = {}) {
   if (dueno) throw new Error(`Esta llave es de la página de ${dueno}, no de este cliente`);
   const cliente = db.prepare("SELECT * FROM clientes WHERE id = ?").get(f.cliente_id);
   // Primero las ventas que nadie ha confirmado (las que salieron de la etiqueta), luego los chats que cambiaron.
-  const pendientes = db.prepare(`SELECT id, nombre, etapa, externo_id, valor, interes, origen, campana, externo_etiquetas FROM prospectos
+  const pendientes = db.prepare(`SELECT id, nombre, etapa, externo_id, valor, interes, origen, campana, externo_etiquetas, venta_dueno, venta_no_mes FROM prospectos
       WHERE externo_id LIKE ? AND cliente_id = ? AND (${PENDIENTE})
       ORDER BY (etapa = 'venta') DESC, externo_actualizado DESC LIMIT ?`).all(`pancake:${f.cuenta}:%`, f.cliente_id, Number(max));
   const r = { leidos: 0, movidos: 0, ventas: 0, perdidos: 0, errores: 0 };
@@ -515,6 +515,9 @@ export async function leerChats(fuenteId, { max = 40 } = {}) {
       const origen = ["anuncio", "redes", "recomendado", "cliente", "otro"].includes(x.origen) ? x.origen : null;
       const fechaVenta = /^\d{4}-\d{2}-\d{2}$/.test(String(x.fecha_venta || "")) ? x.fecha_venta : null;
       if (origen && origen !== p.origen) cambios.origen = origen;
+      // El dueño ya dijo a mano que esta persona NO compró: leer el chat no la vuelve a hacer venta.
+      // (Si el dueño solo descartó un mes y el chat muestra la compra en otro mes, sí cuenta en ese otro mes.)
+      if (p.venta_dueno === 0 && x.etapa === "venta" && (!p.venta_no_mes || !/^\d{4}-\d{2}/.test(String(x.fecha_venta || "")) || String(x.fecha_venta).startsWith(p.venta_no_mes))) x.etapa = "asistio";
       if (f.venta_etiqueta === 1) {
         // Aquí la etiqueta VENTA de Pancake es la que manda: leer el chat no pone ni quita ventas.
         if (p.etapa === "venta") {

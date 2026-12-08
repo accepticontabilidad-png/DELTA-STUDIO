@@ -104,10 +104,12 @@ function origenValido(x) {
   if (/otro|directo|llam|visit/.test(t)) return "otro";
   throw new Error(`Origen no válido: ${x}. Usa anuncio, redes, recomendado, cliente u otro`);
 }
+// venta_dueno: lo que dijo el dueño a mano sobre si compró (1 = sí compró, 0 = no fue venta). DELTA leyendo chats ya no lo contradice.
+for (const col of ["venta_dueno INTEGER", "venta_no_mes TEXT", "ia_revisado TEXT"]) { try { db.exec(`ALTER TABLE prospectos ADD COLUMN ${col}`); } catch { /* ya existe */ } }
 // Ventas que ya no están en "venta" (se corrigieron a mano antes de este arreglo) dejan de contar como venta.
 db.exec("UPDATE prospectos SET alcanzo = 3 WHERE alcanzo >= 4 AND etapa != 'venta'");
 // Para la utilidad del cliente: cuánto vale una venta en promedio (si no se anotó el monto) y su margen (%).
-for (const col of ["ticket REAL", "margen REAL"]) { try { db.exec(`ALTER TABLE crm_config ADD COLUMN ${col}`); } catch { /* ya existe */ } }
+for (const col of ["ticket REAL", "margen REAL", "ventas_por TEXT"]) { try { db.exec(`ALTER TABLE crm_config ADD COLUMN ${col}`); } catch { /* ya existe */ } }
 // Un margen de 0 % no existe (querría decir que al cliente no le queda nada de lo que vende) y hacía que la utilidad
 // saliera igual a menos la inversión. Se trata como "sin margen": la utilidad es lo vendido menos los anuncios.
 db.exec("UPDATE crm_config SET margen = NULL WHERE margen <= 0");
@@ -257,6 +259,7 @@ export function actualizarProspecto(id, cambios = {}, opciones = {}) {
   if (cambios.etapa !== undefined) e = etapaValida(cambios.etapa);
   if (e !== p.etapa) {
     poner("etapa", e);
+    if (!opciones.automatico && (e === "venta" || p.etapa === "venta")) poner("venta_dueno", e === "venta" ? 1 : 0);
     if (e === "venta" && cambios.venta_fecha === undefined) poner("venta_fecha", ahoraLocalISO().slice(0, 10));
     if (p.etapa === "venta" && e !== "venta" && cambios.venta_fecha === undefined) poner("venta_fecha", null);
     sets.push("etapa_desde = strftime('%Y-%m-%dT%H:%M:%fZ','now')");
@@ -382,12 +385,15 @@ function inversionPeriodo(clienteId, p) {
 }
 
 /** Ventas de las personas que LLEGARON en el periodo (así las cuenta el cliente: "de los que escribieron en octubre, cuántos compraron"), separadas en las de redes/anuncios y las demás. */
+// Hay clientes que cuentan sus ventas por el día en que la persona COMPRÓ ("en noviembre vendió 4"), no por el mes en que llegó:
+// crm_config.ventas_por = 'compra'. Si a una venta le falta su fecha de compra, se usa el día en que llegó.
 export function ventasCerradas({ clientes = null, desde, hasta }) {
-  const filas = db.prepare(`SELECT p.id, p.nombre, p.cliente_id, c.nombre AS cliente, p.campana, p.fuente, p.origen, p.valor, p.venta_fecha, p.creado, p.venta_revisada
-      FROM prospectos p JOIN clientes c ON c.id = p.cliente_id WHERE p.etapa = 'venta' AND c.estado != 'terminado' ${clientes ? `AND p.cliente_id IN (${clientes.map(() => "?").join(",") || "NULL"})` : ""}`)
+  const filas = db.prepare(`SELECT p.id, p.nombre, p.cliente_id, c.nombre AS cliente, p.campana, p.fuente, p.origen, p.valor, p.venta_fecha, p.creado, p.venta_revisada, k.ventas_por
+      FROM prospectos p JOIN clientes c ON c.id = p.cliente_id LEFT JOIN crm_config k ON k.cliente_id = p.cliente_id WHERE p.etapa = 'venta' AND c.estado != 'terminado' ${clientes ? `AND p.cliente_id IN (${clientes.map(() => "?").join(",") || "NULL"})` : ""}`)
     .all(...(clientes || []));
   return filas.map((p) => ({ ...p, dia: new Date(p.creado).toLocaleDateString("en-CA", { timeZone: zonaHoraria() }), redes: esDeRedes(p), origen_nombre: p.origen ? ORIGENES[p.origen] : null }))
-    .filter((p) => p.dia >= desde && p.dia <= hasta)
+    .map((p) => ({ ...p, cuenta_el: p.ventas_por === "compra" && p.venta_fecha ? p.venta_fecha : p.dia }))
+    .filter((p) => p.cuenta_el >= desde && p.cuenta_el <= hasta)
     .sort((a, b) => b.dia.localeCompare(a.dia));
 }
 
@@ -527,6 +533,7 @@ function faltanMeta() {
 }
 
 export function iniciarCrm() {
+  try { const r = corregirNoviembreDeBetzy(); if (r) console.log(`[crm] ventas de ${r.mes} de ${r.cliente}: ${r.confirmadas.length} confirmadas, ${r.quitadas.length} quitadas, ${r.creadas.length} creadas`); } catch (e) { console.error("[crm betzy]", e.message); }
   const correr = () => importarTodoMeta().catch((e) => console.error("[crm meta]", e.message));
   setTimeout(correr, 90e3);
   setInterval(correr, 3600e3);
@@ -590,11 +597,11 @@ export function configurarCrm({ cliente, wa_phone_id, wa_numero, formulario, bie
 /** Valor promedio de una venta y margen (%) de un cliente, para calcular su utilidad en el tablero. */
 export function utilidadConfig(cliente) {
   const c = clienteRequerido(cliente);
-  const f = db.prepare("SELECT ticket, margen FROM crm_config WHERE cliente_id = ?").get(c.id) || {};
-  return { cliente: c.nombre, cliente_id: c.id, ticket: f.ticket ?? null, margen: f.margen ?? null };
+  const f = db.prepare("SELECT ticket, margen, ventas_por FROM crm_config WHERE cliente_id = ?").get(c.id) || {};
+  return { cliente: c.nombre, cliente_id: c.id, ticket: f.ticket ?? null, margen: f.margen ?? null, ventas_por: f.ventas_por === "compra" ? "compra" : "llegada" };
 }
 
-export function guardarUtilidad({ cliente, ticket, margen } = {}) {
+export function guardarUtilidad({ cliente, ticket, margen, ventas_por } = {}) {
   const c = clienteRequerido(cliente);
   db.prepare("INSERT OR IGNORE INTO crm_config (cliente_id) VALUES (?)").run(c.id);
   const num = (x, que, max) => {
@@ -605,7 +612,83 @@ export function guardarUtilidad({ cliente, ticket, margen } = {}) {
   };
   if (ticket !== undefined) db.prepare("UPDATE crm_config SET ticket = ? WHERE cliente_id = ?").run(num(ticket, "El valor promedio de una venta", 1e9), c.id);
   if (margen !== undefined) { const m = num(margen, "El margen (de 0 a 100 %)", 100); db.prepare("UPDATE crm_config SET margen = ? WHERE cliente_id = ?").run(m > 0 ? m : null, c.id); }
+  if (ventas_por !== undefined && ventas_por !== null && ventas_por !== "") {
+    if (!["compra", "llegada"].includes(ventas_por)) throw new Error('Las ventas se cuentan por "compra" o por "llegada"');
+    db.prepare("UPDATE crm_config SET ventas_por = ? WHERE cliente_id = ?").run(ventas_por, c.id);
+  }
   return utilidadConfig(c.id);
+}
+
+// ---------- El dueño dice cuáles fueron las ventas del mes ----------
+const sinAcentos = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter((x) => x.length > 2 && !["del", "las", "los"].includes(x));
+
+/** "En noviembre vendió estas 4": cada persona de la lista (por teléfono o, si no, por nombre) queda como venta de ese mes
+ *  confirmada por el dueño, y las demás ventas que el CRM contaba en ese mes dejan de serlo (DELTA vuelve a leer su chat
+ *  para ponerlas en su etapa real, pero ya no las puede volver a marcar como venta). Desde ahí ese cliente cuenta sus ventas
+ *  por el día en que compraron. */
+export function corregirVentasDelMes({ cliente, mes, ventas = [] } = {}) {
+  const c = clienteRequerido(cliente);
+  if (!MES.test(String(mes || ""))) throw new Error("Mes no válido (AAAA-MM)");
+  if (!Array.isArray(ventas)) throw new Error("ventas va como lista de { nombre, telefono }");
+  db.prepare("INSERT OR IGNORE INTO crm_config (cliente_id) VALUES (?)").run(c.id);
+  db.prepare("UPDATE crm_config SET ventas_por = 'compra' WHERE cliente_id = ?").run(c.id);
+  const zona = zonaHoraria();
+  const todos = db.prepare("SELECT id, nombre, telefono, etapa, creado, venta_fecha, campana, origen FROM prospectos WHERE cliente_id = ?").all(c.id);
+  const diaDe = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: zona });
+  const enMes = (d) => d && d.slice(0, 7) === mes;
+  const hoy = ahoraLocalISO().slice(0, 10);
+  const ultimo = hoy.slice(0, 7) === mes ? hoy : finDeMes(mes);
+  const usados = new Set(), r = { cliente: c.nombre, mes, confirmadas: [], creadas: [], quitadas: [] };
+  for (const v of ventas) {
+    const diez = String(v.telefono || "").replace(/\D/g, "").slice(-10);
+    let p = diez.length === 10 ? todos.filter((x) => !usados.has(x.id) && String(x.telefono || "").slice(-10) === diez).sort((a, b) => (b.etapa === "venta") - (a.etapa === "venta") || b.id - a.id)[0] : null;
+    if (!p && v.nombre) {
+      const t = sinAcentos(v.nombre);
+      const parecidos = todos.filter((x) => { if (usados.has(x.id)) return false; const y = new Set(sinAcentos(x.nombre)); return t.filter((w) => y.has(w)).length >= Math.min(2, t.length); });
+      if (parecidos.length === 1) p = parecidos[0];
+    }
+    if (!p) {
+      const nuevo = crearProspecto({ cliente: c.id, nombre: v.nombre, telefono: v.telefono || null, fuente: "otra", notas: `El dueño dijo que compró en ${mes}.` });
+      p = { ...nuevo, creado: nuevo.creado, venta_fecha: null };
+      r.creadas.push(nuevo.nombre);
+    }
+    usados.add(p.id);
+    const fecha = enMes(p.venta_fecha) ? p.venta_fecha : enMes(diaDe(p.creado)) ? diaDe(p.creado) : ultimo;
+    const cambios = { venta_fecha: fecha };
+    if (p.etapa !== "venta") cambios.etapa = "venta";
+    if (p.origen !== "anuncio" && p.origen !== "redes") cambios.origen = p.campana ? "anuncio" : "redes";
+    actualizarProspecto(p.id, cambios);
+    db.prepare("UPDATE prospectos SET venta_dueno = 1, venta_revisada = 1, alcanzo = 4 WHERE id = ?").run(p.id);
+    evento(p.id, "nota", `El dueño confirmó que compró en ${mes}.`);
+    r.confirmadas.push(p.nombre);
+  }
+  // Las demás ventas que el CRM contaba en ese mes (por día de compra o, si no tienen, por día de llegada) no fueron.
+  const otras = db.prepare("SELECT id, nombre, creado, venta_fecha FROM prospectos WHERE cliente_id = ? AND etapa = 'venta'").all(c.id)
+    .filter((x) => !usados.has(x.id) && enMes(x.venta_fecha || diaDe(x.creado)));
+  for (const x of otras) {
+    actualizarProspecto(x.id, { etapa: "contactado" });
+    db.prepare("UPDATE prospectos SET venta_dueno = 0, venta_no_mes = ?, ia_revisado = NULL WHERE id = ?").run(mes, x.id);
+    evento(x.id, "nota", `El dueño dijo que no fue venta de ${mes}. DELTA vuelve a leer su chat para ponerlo en su etapa real.`);
+    r.quitadas.push(x.nombre);
+  }
+  avisarPantalla({ tipo: "crm" });
+  return r;
+}
+
+// El dueño dijo (7/12/2026) que en noviembre Betzy Chirrey vendió exactamente estas 4. Se aplica una sola vez al arrancar.
+export function corregirNoviembreDeBetzy() {
+  const clave = "crm_correccion_betzy_2026_11";
+  if (getAjuste(clave)) return null;
+  const c = db.prepare("SELECT id FROM clientes WHERE estado != 'terminado' AND (lower(nombre) LIKE '%chirrey%' OR lower(nombre) LIKE '%betzy%') ORDER BY id LIMIT 1").get();
+  if (!c) return null;
+  const r = corregirVentasDelMes({ cliente: c.id, mes: "2026-11", ventas: [
+    { nombre: "Angélica Muñoz González", telefono: "2222157219" },
+    { nombre: "Miguel Ángel Sánchez del Rosario", telefono: "2216544655" },
+    { nombre: "Francisco Márquez Herrera", telefono: "2212225495" },
+    { nombre: "Diana Laura López Robles", telefono: "2212033177" },
+  ] });
+  setAjuste(clave, JSON.stringify({ ...r, fecha: new Date().toISOString() }));
+  return r;
 }
 
 export function clientePorFormulario(token) {
