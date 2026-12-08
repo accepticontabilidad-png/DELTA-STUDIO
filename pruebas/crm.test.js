@@ -210,3 +210,36 @@ test("formularios de anuncios de Meta: entran una sola vez, con su fecha y respu
   meta._mensajesDePrueba(null);
   setAjuste("x", "y");
 });
+
+test("el dueño dice quiénes compraron en el mes: esas cuentan y las demás no (Betzy, noviembre)", () => {
+  const c = agencia.crearCliente({ nombre: "Betzy Chirrey" });
+  const nov = (d) => `2026-11-${d}T18:00:00.000Z`;
+  const nuevo = (nombre, tel, creado, etapa, venta_fecha = null) => {
+    const p = crm.crearProspecto({ cliente: c.id, nombre, telefono: tel, fuente: "facebook" });
+    db.prepare("UPDATE prospectos SET creado = ?, etapa = ?, alcanzo = ?, venta_fecha = ? WHERE id = ?").run(creado, etapa, etapa === "venta" ? 4 : 1, venta_fecha, p.id);
+    return p.id;
+  };
+  const angelica = nuevo("Angelica Munoz", "522222157219", "2026-10-20T18:00:00.000Z", "contactado"); // llegó en octubre, compró en noviembre
+  const miguel = nuevo("Miguel Sanchez", "2216544655", nov("05"), "venta", "2026-11-06");
+  const falsa1 = nuevo("Otra Persona", "2211111111", nov("10"), "venta", "2026-11-12");
+  const falsa2 = nuevo("Alguien Mas", "2212222222", nov("11"), "venta");
+  const octubre = nuevo("Venta Octubre", "2213333333", "2026-10-02T18:00:00.000Z", "venta", "2026-10-03");
+  const francisco = nuevo("Francisco Marquez Herrera", null, nov("15"), "cita");
+  const r = crm.corregirNoviembreDeBetzy();
+  assert.equal(r.confirmadas.length, 4);
+  assert.deepEqual(r.creadas, ["Diana Laura López Robles"]);
+  assert.deepEqual(r.quitadas.sort(), ["Alguien Mas", "Otra Persona"]);
+  assert.equal(crm.corregirNoviembreDeBetzy(), null, "solo una vez");
+  const ventas = crm.ventasCerradas({ clientes: [c.id], desde: "2026-11-01", hasta: "2026-11-30" });
+  assert.deepEqual(ventas.map((v) => v.nombre).sort(), ["Angelica Munoz", "Diana Laura López Robles", "Francisco Marquez Herrera", "Miguel Sanchez"]);
+  assert.ok(ventas.every((v) => v.redes));
+  const ver = (id) => db.prepare("SELECT etapa, venta_fecha, venta_dueno, venta_no_mes FROM prospectos WHERE id = ?").get(id);
+  assert.equal(ver(miguel).venta_fecha, "2026-11-06");
+  assert.equal(ver(angelica).venta_fecha, "2026-11-30");
+  assert.equal(ver(francisco).venta_dueno, 1);
+  assert.deepEqual([ver(falsa1).etapa, ver(falsa1).venta_dueno, ver(falsa1).venta_no_mes], ["contactado", 0, "2026-11"]);
+  assert.equal(ver(falsa2).etapa, "contactado");
+  assert.equal(ver(octubre).etapa, "venta", "las de otro mes no se tocan");
+  assert.equal(crm.utilidadConfig(c.id).ventas_por, "compra");
+  assert.equal(crm.ventasCerradas({ clientes: [c.id], desde: "2026-10-01", hasta: "2026-10-31" }).length, 1);
+});

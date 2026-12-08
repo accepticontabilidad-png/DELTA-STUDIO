@@ -3521,6 +3521,7 @@ export function iniciarAgencia(h) {
         ${falta && !editandoUtilidad ? `<p class="crm-ut-falta"><b>${c.sin_monto} venta${c.sin_monto === 1 ? "" : "s"} sin monto.</b> Pon cuánto deja una venta en promedio y DELTA calcula el total.</p>` : ""}
         <label>Valor promedio de una venta<input type="text" inputmode="decimal" id="crm-ut-ticket" placeholder="ej. 4500" value="${cfg.ticket ?? ""}"></label>
         <label>Margen del cliente en % (opcional)<input type="text" inputmode="decimal" id="crm-ut-margen" placeholder="ej. 60" value="${cfg.margen ?? ""}"></label>
+        <label>Contar las ventas en el mes en que…<select id="crm-ut-ventas-por"><option value="llegada"${cfg?.ventas_por !== "compra" ? " selected" : ""}>la persona llegó</option><option value="compra"${cfg?.ventas_por === "compra" ? " selected" : ""}>la persona compró</option></select></label>
         <button type="submit" class="crm-ut-guardar">Guardar</button>
         ${editandoUtilidad ? `<button type="button" class="tb-link" id="crm-ut-cancelar">Cancelar</button>` : ""}
       </form>` : "";
@@ -3562,12 +3563,13 @@ export function iniciarAgencia(h) {
   $("#crm-utilidad").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      const k = await api("/crm/utilidad", { method: "PUT", body: { cliente: clienteCrm, ticket: $("#crm-ut-ticket").value.trim(), margen: $("#crm-ut-margen").value.trim() } });
+      const k = await api("/crm/utilidad", { method: "PUT", body: { cliente: clienteCrm, ticket: $("#crm-ut-ticket").value.trim(), margen: $("#crm-ut-margen").value.trim(), ventas_por: $("#crm-ut-ventas-por")?.value } });
+      const cambioConteo = (reporteCrm?.utilidad?.ventas_por || "llegada") !== k.ventas_por;
       sonar("accion");
       editandoUtilidad = false;
       for (const p of reporteCrm?.prospectos || []) { p.ticket = k.ticket; p.margen = k.margen; }
-      if (reporteCrm) reporteCrm.utilidad = { ticket: k.ticket, margen: k.margen };
-      pintarReporte();
+      if (reporteCrm) reporteCrm.utilidad = { ticket: k.ticket, margen: k.margen, ventas_por: k.ventas_por };
+      if (cambioConteo) { reporteCrm = null; cargarCrm().catch((e2) => avisar(e2.message)); } else pintarReporte();
     } catch (err) { avisar(err.message); }
   });
 

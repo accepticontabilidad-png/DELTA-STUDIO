@@ -77,9 +77,9 @@ export async function reporteCrm({ cliente, desde, hasta, mes } = {}) {
     .filter((p) => p.dia >= per.desde && p.dia <= per.hasta);
 
   // Valor promedio y margen del cliente elegido (para el recuadro de utilidad).
-  const k = cliente ? db.prepare("SELECT ticket, margen FROM crm_config WHERE cliente_id = ?").get(clientes[0].id) || {} : {};
+  const k = cliente ? db.prepare("SELECT ticket, margen, ventas_por FROM crm_config WHERE cliente_id = ?").get(clientes[0].id) || {} : {};
   return {
-    utilidad: cliente ? { ticket: k.ticket ?? null, margen: k.margen ?? null } : null,
+    utilidad: cliente ? { ticket: k.ticket ?? null, margen: k.margen ?? null, ventas_por: k.ventas_por === "compra" ? "compra" : "llegada" } : null,
     desde: per.desde,
     hasta: per.hasta,
     dias: per.dias,
@@ -89,7 +89,7 @@ export async function reporteCrm({ cliente, desde, hasta, mes } = {}) {
     prospectos,
     // Ventas de quienes llegaron en estas fechas, marcando cuáles vinieron de redes o anuncios.
     ventas: ((cfg) => ventasCerradas({ clientes: ids, desde: per.desde, hasta: per.hasta }).map((v) => ({
-      id: v.id, nombre: v.nombre, dia: v.dia, compro: v.venta_fecha || null, cliente: nombre.get(v.cliente_id), campana: v.campana || null, fuente: v.fuente,
+      id: v.id, nombre: v.nombre, dia: v.cuenta_el, llego: v.dia, compro: v.venta_fecha || null, cliente: nombre.get(v.cliente_id), campana: v.campana || null, fuente: v.fuente,
       origen: v.origen || null, redes: v.redes, confirmada: v.venta_revisada === 1, valor: v.valor || 0,
       ticket: cfg.get(v.cliente_id)?.ticket ?? null, margen: cfg.get(v.cliente_id)?.margen ?? null,
     })))(new Map(db.prepare("SELECT cliente_id, ticket, margen FROM crm_config").all().map((k) => [k.cliente_id, k]))),
