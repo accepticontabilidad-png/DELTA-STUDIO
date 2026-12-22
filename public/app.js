@@ -2363,6 +2363,7 @@ $("#btn-ajustes").addEventListener("click", () => {
   cargarHabilidades();
   $("#mac-msg").textContent = "";
   cargarMac();
+  cargarRespaldo();
   $("#ajustes").showModal();
 });
 $("#btn-push").addEventListener("click", activarPush);
@@ -2443,6 +2444,18 @@ for (const id of ["#aj-msg", "#voz-msg"]) {
   new MutationObserver(() => { if ($(id).textContent) $(id).scrollIntoView({ block: "nearest", behavior: "smooth" }); })
     .observe($(id), { childList: true, characterData: true, subtree: true });
 }
+
+// ---------------- Ajustes: respaldo de mis datos ----------------
+async function cargarRespaldo() {
+  try {
+    const d = await api("/respaldo");
+    $("#resp-estado").textContent = d.ultimo ? `Última copia descargada: ${new Date(d.ultimo).toLocaleString("es-MX", { dateStyle: "long", timeStyle: "short" })}` : "Todavía no ha bajado ninguna copia.";
+  } catch { $("#resp-estado").textContent = ""; }
+}
+$("#btn-respaldo").addEventListener("click", () => {
+  $("#resp-estado").textContent = "Preparando su copia… la descarga empieza en unos segundos.";
+  setTimeout(cargarRespaldo, 8000);
+});
 
 // ---------------- Ajustes: Mi Mac (app DELTA Mac) ----------------
 const haceCuanto = (iso) => {
