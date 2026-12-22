@@ -90,6 +90,7 @@
         <a href="#/crm" class="menu-item" data-ir="crm"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg><span>CRM y embudo</span><small id="badge-crm" class="badge" hidden></small></a>
         <a href="#/contenido" class="menu-item" data-ir="contenido"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="16" y="4" width="5" height="7" rx="1.5"/></svg><span>Contenido</span><small id="badge-contenido" class="badge" hidden></small></a>
         <a href="#/virales" class="menu-item menu-sub" data-ir="virales"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v5.5L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 8.5V3"/><path d="M7.5 14h9"/><circle cx="11" cy="17.5" r=".8" fill="currentColor"/><circle cx="14" cy="16.5" r=".6" fill="currentColor"/></svg><span>Laboratorio de virales</span></a>
+        <a href="#/editor" class="menu-item menu-sub" data-ir="editor"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.2v5.6l4.4-2.8z"/><path d="M9 18h6"/></svg><span>Editor de reels</span></a>
         <a href="#/tendencias" class="menu-item" data-ir="tendencias"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.6 3.2 3 4.6 3 8a3 3 0 0 1-6 0c0-1.4.6-2.4 1.3-3.2"/><path d="M8.5 13.5A5.5 5.5 0 1 0 17 9.2"/><path d="M12 21v0"/></svg><span>Tendencias</span><small id="badge-tendencias" class="badge" hidden></small></a>
         <a href="#/seo" class="menu-item" data-ir="seo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>SEO y web</span><small id="badge-seo" class="badge" hidden></small></a>
         <a href="#/paidmedia" class="menu-item" data-ir="paidmedia"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Paid media</span><small id="badge-paidmedia" class="badge" hidden></small></a>
@@ -880,6 +881,52 @@
         </div>
       </section>
 
+      <!-- Editor de reels: clip crudo → reel editado (sin tomas malas, en vertical y con subtítulos) -->
+      <section class="seccion editor" data-seccion="editor">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Editor de reels</h1>
+          <div class="ag-botones">
+            <select id="ed-filtro" class="az-filtro" aria-label="Filtrar por cliente"><option value="">Todos los clientes</option></select>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <p id="ed-aviso" class="cp-aviso" hidden></p>
+          <form class="panel ed-nuevo" id="ed-form" novalidate>
+            <div class="ag-cabeza"><h2>Sube tu clip crudo y DELTA lo edita</h2></div>
+            <label class="ed-soltar" id="ed-soltar">
+              <input id="ed-archivo" type="file" accept="video/*" hidden />
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 15V8m-3 3 3-3 3 3"/></svg>
+              <b id="ed-archivo-nombre">Elige o arrastra aquí tu video</b>
+              <small class="tenue" id="ed-archivo-info">Tal cual lo grabaste, con tomas repetidas y todo. Hasta 3 minutos.</small>
+            </label>
+            <div class="fila-2 ed-fila">
+              <label class="vl-campo">Para el cliente <select id="ed-cliente"></select></label>
+              <label class="vl-campo"><span>¿De qué trata? <small class="tenue">(opcional)</small></span>
+                <input id="ed-titulo" type="text" maxlength="120" placeholder="Ej. 3 errores al cuidar tu piel" />
+              </label>
+            </div>
+            <div class="vl-campo">
+              <span>Estilo de edición</span>
+              <div class="ed-estilos" id="ed-estilos" role="radiogroup" aria-label="Estilo de edición"></div>
+            </div>
+            <div class="ed-ajustes">
+              <label class="ed-color">Color de la marca <input id="ed-color" type="color" value="#FFD84D" /></label>
+              <label class="ed-check"><input id="ed-gancho" type="checkbox" checked /> Poner el texto del gancho arriba al inicio</label>
+            </div>
+            <div class="ed-subiendo" id="ed-subiendo" hidden><progress id="ed-barra" max="100" value="0"></progress><small id="ed-subiendo-txt">Subiendo…</small></div>
+            <div class="vl-pie">
+              <small class="tenue">DELTA oye el clip, quita las tomas repetidas o trabadas y los silencios, lo pone en vertical y le pone subtítulos con el estilo y el color de la marca. Tarda de 1 a 4 minutos.</small>
+              <button type="submit" class="ag-agregar" id="ed-ir">Editar mi reel</button>
+            </div>
+          </form>
+          <div class="panel">
+            <div class="ag-cabeza"><h2>Tus reels</h2><span class="tb-hora" id="ed-n"></span></div>
+            <div class="ed-rejilla" id="ed-lista"></div>
+          </div>
+          <p class="tenue chico tb-nota">Nada se publica solo: el reel queda aquí para verlo, descargarlo o mandarlo a Contenido. El clip crudo se guarda <span id="ed-dias">7</span> días para poder rehacerlo con otro estilo sin volver a gastar.</p>
+        </div>
+      </section>
+
       <!-- Analítica: el mes de cada cliente y su reporte listo para enviar -->
       <section class="seccion analitica" data-seccion="analitica">
         <div class="tb-cabeza">
@@ -1230,6 +1277,36 @@
         <button type="button" id="az-otro" hidden>Analizar otro</button>
         <button type="button" id="az-sig" class="primario" hidden>Siguiente</button>
         <button type="submit" id="az-ir" class="primario">Que DELTA lo califique</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Editor de reels: un reel editado -->
+  <dialog id="dlg-reel" class="dialogo ancho az-dialogo ed-dialogo">
+    <form id="form-reel" method="dialog">
+      <h2 id="ed-d-titulo">Reel</h2>
+      <div class="ed-d-cuerpo">
+        <div class="ed-d-video" id="ed-d-video"></div>
+        <div class="ed-d-info">
+          <div class="ed-d-datos" id="ed-d-datos"></div>
+          <p class="az-resumen" id="ed-d-porque"></p>
+          <label class="vl-campo">Texto del gancho <input id="ed-d-gancho-txt" type="text" maxlength="70" /></label>
+          <div class="vl-campo"><span>Caption <button type="button" class="tb-link" id="ed-d-copiar">Copiar</button></span><p class="ed-d-caption" id="ed-d-caption"></p></div>
+          <h3>Rehacer con otro estilo</h3>
+          <div class="ed-rehacer">
+            <select id="ed-d-estilo" aria-label="Estilo"></select>
+            <input id="ed-d-color" type="color" aria-label="Color de la marca" />
+            <label class="ed-check"><input id="ed-d-gancho" type="checkbox" /> Gancho arriba</label>
+            <button type="button" class="tb-link" id="ed-d-rehacer">Rehacer</button>
+          </div>
+          <small class="tenue" id="ed-d-msg"></small>
+        </div>
+      </div>
+      <div class="botones">
+        <button type="button" id="ed-d-borrar" class="peligro">Borrar</button>
+        <a id="ed-d-descargar" class="boton" href="#" download>Descargar</a>
+        <button type="button" id="ed-d-cerrar">Cerrar</button>
+        <button type="button" id="ed-d-contenido" class="primario">Mandar a Contenido</button>
       </div>
     </form>
   </dialog>
