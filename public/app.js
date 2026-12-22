@@ -2446,12 +2446,31 @@ for (const id of ["#aj-msg", "#voz-msg"]) {
 }
 
 // ---------------- Ajustes: respaldo de mis datos ----------------
+const fechaLarga = (iso) => new Date(iso).toLocaleString("es-MX", { dateStyle: "long", timeStyle: "short" });
 async function cargarRespaldo() {
   try {
     const d = await api("/respaldo");
-    $("#resp-estado").textContent = d.ultimo ? `Última copia descargada: ${new Date(d.ultimo).toLocaleString("es-MX", { dateStyle: "long", timeStyle: "short" })}` : "Todavía no ha bajado ninguna copia.";
+    $("#resp-estado").textContent = d.ultimo ? `Última copia descargada: ${fechaLarga(d.ultimo)}` : "Todavía no ha bajado ninguna copia.";
+    $("#aj-resp-correo").checked = d.correo.activo;
+    $("#resp-correo-estado").textContent = !d.correo.gmail
+      ? "Para la copia semanal por correo, primero conecte su Gmail (abajo, en Conexiones)."
+      : `${d.correo.activo ? `Va a ${d.correo.gmail}.` : "Está apagada."} ${d.correo.ultimo ? `Último envío: ${fechaLarga(d.correo.ultimo)}` : "Todavía no se ha mandado ninguna."}`;
   } catch { $("#resp-estado").textContent = ""; }
 }
+$("#aj-resp-correo").addEventListener("change", async (e) => {
+  try { await api("/respaldo/correo", { method: "PUT", body: { activo: e.target.checked } }); cargarRespaldo(); }
+  catch (err) { $("#resp-correo-estado").textContent = err.message; }
+});
+$("#btn-resp-correo").addEventListener("click", async (e) => {
+  e.currentTarget.disabled = true;
+  $("#resp-correo-estado").textContent = "Mandando su copia…";
+  try {
+    const r = await api("/respaldo/correo/enviar", { method: "POST" });
+    await cargarRespaldo();
+    $("#resp-correo-estado").textContent = r.enviado ? `Listo, se la mandé a ${r.para} (${r.mb} MB). Revise su bandeja.` : `Su copia pesa ${r.mb} MB y no cabe en un correo; use Descargar respaldo.`;
+  } catch (err) { $("#resp-correo-estado").textContent = err.message; }
+  e.currentTarget.disabled = false;
+});
 $("#btn-respaldo").addEventListener("click", () => {
   $("#resp-estado").textContent = "Preparando su copia… la descarga empieza en unos segundos.";
   setTimeout(cargarRespaldo, 8000);

@@ -238,6 +238,35 @@ export async function enviarBorrador(id) {
   return { enviado: true, correo_id: d.id };
 }
 
+/** Envía un correo propio de DELTA (p. ej. el respaldo semanal), con un adjunto opcional. */
+export async function enviarCorreo({ para, asunto, cuerpo, adjunto }) {
+  const b64 = (buf) => Buffer.from(buf).toString("base64").replace(/.{76}/g, "$&\r\n");
+  const limite = "delta-" + Date.now().toString(36);
+  const partes = [
+    `To: ${sinSaltos(para)}`,
+    `Subject: ${codificarCabecera(sinSaltos(asunto))}`,
+    "MIME-Version: 1.0",
+  ];
+  if (!adjunto) partes.push('Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(String(cuerpo || "")));
+  else partes.push(
+    `Content-Type: multipart/mixed; boundary="${limite}"`, "",
+    `--${limite}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", b64(String(cuerpo || "")),
+    `--${limite}`, `Content-Type: ${adjunto.tipo || "application/octet-stream"}; name="${sinSaltos(adjunto.nombre)}"`,
+    `Content-Disposition: attachment; filename="${sinSaltos(adjunto.nombre)}"`, "Content-Transfer-Encoding: base64", "", b64(adjunto.datos),
+    `--${limite}--`,
+  );
+  // La subida "media" acepta correos de hasta 35 MB (la normal se queda corta con adjuntos).
+  const r = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "message/rfc822" },
+    body: partes.join("\r\n"),
+    signal: AbortSignal.timeout(120000),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Gmail: " + (d.error?.message || r.status));
+  return { enviado: true, correo_id: d.id };
+}
+
 /** Para el resumen de la mañana: no leídos de las últimas 24 h. */
 export async function pendientesDeHoy() {
   if (!gmailConectado()) return null;

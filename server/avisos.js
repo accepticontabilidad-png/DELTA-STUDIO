@@ -7,6 +7,7 @@ import { resumenDelDia, legible } from "./agenda.js";
 import * as correo from "./correo.js";
 import * as mercados from "./mercados.js";
 import * as noticias from "./noticias.js";
+import { respaldoSemanalSiToca } from "./respaldo.js";
 
 const oyentes = new Set(); // pantallas abiertas de la app (tiempo real)
 /** Manda un evento a las pantallas abiertas (sin notificación), p. ej. para refrescar la agencia. */
@@ -121,7 +122,10 @@ async function revisarBolsa(local) {
 }
 
 export function iniciarVigilante() {
-  const ciclo = () => revisar().catch((e) => console.error("[avisos]", e));
+  const ciclo = () => {
+    revisar().catch((e) => console.error("[avisos]", e));
+    respaldoSemanalSiToca().catch((e) => console.error("[respaldo]", e.message));
+  };
   ciclo();
   return setInterval(ciclo, 30_000);
 }

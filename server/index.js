@@ -722,6 +722,8 @@ api.get("/diseno", envolver((req) => ({
 api.delete("/diseno/piezas/:id", envolver((req) => diseno.borrarPieza(req.params.id)));
 // Respaldo: copia completa de los datos para guardarla en la computadora (solo el dueño).
 api.get("/respaldo", envolver(() => respaldo.estadoRespaldo()));
+api.put("/respaldo/correo", envolver((req) => respaldo.activarCorreoSemanal(Boolean(req.body?.activo))));
+api.post("/respaldo/correo/enviar", envolver(() => respaldo.enviarRespaldoPorCorreo()));
 api.get("/respaldo/descargar", (req, res) => {
   try {
     const r = respaldo.crearRespaldo();
