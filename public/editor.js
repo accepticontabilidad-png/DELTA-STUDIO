@@ -11,7 +11,7 @@ export function iniciarEditor(h) {
   let reloj = null;
   let actual = null;
   let subiendo = false;
-  const ocupado = (r) => ["en_fila", "oyendo", "decidiendo", "armando"].includes(r.estado);
+  const ocupado = (r) => ["en_fila", "oyendo", "decidiendo", "armando"].includes(r.estado) || r.ganchos?.estado === "haciendo";
   const PASOS = { en_fila: "En fila…", oyendo: "Oyendo lo que dices…", decidiendo: "Quitando las tomas malas…", armando: "Armando el reel y los subtítulos…" };
   const mmss = (s) => { const n = Math.round(Number(s) || 0); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
   const fecha = (iso) => { try { return new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" }); } catch { return ""; } };
@@ -81,6 +81,7 @@ export function iniciarEditor(h) {
         ${ocupado(r) ? `<div class="vl-trabajando"><div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><small>${PASOS[r.estado]}</small></div>`
           : r.estado === "error" ? `<div class="vl-error"><b>No se pudo</b><small>${esc(r.error || "")}</small>${r.tiene_original ? `<button type="button" class="tb-link" data-ed-reintentar>Reintentar</button>` : ""}</div>`
           : `<p class="ed-tiempos"><b>${mmss(r.duracion_original)}</b> → <b>${mmss(r.duracion_final)}</b>${r.plan?.tomas_quitadas ? ` · ${r.plan.tomas_quitadas} toma${r.plan.tomas_quitadas === 1 ? "" : "s"} fuera` : ""}</p>`}
+        ${r.ganchos?.estado === "listo" ? `<small class="ed-chip-g">3 ganchos listos</small>` : r.ganchos?.estado === "haciendo" ? `<small class="ed-chip-g">Armando ganchos…</small>` : ""}
         ${r.contenido_id ? `<small class="vl-en-contenido">✓ En Contenido</small>` : ""}
       </div>
     </article>`;
@@ -220,8 +221,39 @@ export function iniciarEditor(h) {
     d.hidden = !r.video_url;
     d.href = r.video_url ? `${r.video_url}?descargar=1` : "#";
     $("#ed-d-contenido").hidden = r.estado !== "listo" || Boolean(r.contenido_id);
+    pintarGanchos(r);
     if (!$("#dlg-reel").open) $("#dlg-reel").showModal();
   }
+
+  function pintarGanchos(r) {
+    const g = r.ganchos;
+    $("#ed-ganchos").hidden = r.estado !== "listo";
+    const haciendo = g?.estado === "haciendo";
+    const b = $("#ed-g-crear");
+    b.disabled = haciendo || !r.tiene_original;
+    b.textContent = g?.versiones?.length && !haciendo ? "Hacer otros 3" : "Crear 3 ganchos";
+    b.title = r.tiene_original ? "" : "El clip crudo ya se borró: súbelo de nuevo para sacar ganchos.";
+    const lista = (g?.versiones || []).map((v) => `
+      <article class="ed-g-card">
+        <video src="${esc(v.video_url)}?v=${encodeURIComponent(g.terminado || v.n)}" controls playsinline preload="none" ${v.miniatura_url ? `poster="${esc(v.miniatura_url)}"` : ""}></video>
+        <div class="ed-g-txt">
+          <small class="az-etiqueta">${v.n}. ${esc(v.nombre)}</small>
+          <b>${esc(v.texto || "Mismo texto que el original")}</b>
+          <span class="tenue">${esc(v.adelanta ? "Abre con otra frase del clip. " : "Abre igual, cambia el texto. ")}${esc(v.por_que || "")}</span>
+          <a class="tb-link" href="${esc(v.video_url)}?descargar=1" download>Descargar</a>
+        </div>
+      </article>`).join("");
+    $("#ed-g-lista").innerHTML = haciendo
+      ? `${lista}<div class="vl-trabajando"><div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><small>Armando la versión ${(g.versiones?.length || 0) + 1} de 3… (tarda unos minutos)</small></div>`
+      : g?.estado === "error" ? `<p class="vl-error"><b>No se pudo</b><small>${esc(g.error || "")}</small></p>` : lista;
+    clearTimeout(relojG);
+    if (haciendo) relojG = setTimeout(() => { if (actual?.id === r.id && $("#dlg-reel").open) ver(r.id); }, 5e3);
+  }
+  let relojG = null;
+  $("#ed-g-crear").addEventListener("click", async () => {
+    if (!actual) return;
+    try { await api(`/editor/${actual.id}/ganchos`, { method: "POST" }); await ver(actual.id); cargar().catch(() => {}); } catch (err) { msg(err.message); }
+  });
 
   $("#ed-d-cerrar").addEventListener("click", () => $("#dlg-reel").close());
   $("#dlg-reel").addEventListener("close", () => { const vid = $("#ed-d-video video"); if (vid) vid.pause(); actual = null; });
@@ -246,5 +278,5 @@ export function iniciarEditor(h) {
     try { await api(`/editor/${actual.id}`, { method: "DELETE" }); $("#dlg-reel").close(); await cargar(); } catch (err) { msg(err.message); }
   });
 
-  return { cargar };
+  return { cargar, ver };
 }

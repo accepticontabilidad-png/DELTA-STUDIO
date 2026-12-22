@@ -30,6 +30,7 @@ import * as video from "./video.js";
 import * as radar from "./radar.js";
 import * as virales from "./virales.js";
 import * as editor from "./editor.js";
+import * as estudioReels from "./estudio-reels.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
 import * as tendencias from "./tendencias.js";
@@ -601,11 +602,60 @@ api.get("/editor/:id/video", (req, res) => {
   if (req.query.descargar) res.attachment(`reel-${req.params.id}.mp4`);
   res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
 });
+api.post("/editor/:id/ganchos", envolver((req) => editor.crearGanchos(req.params.id)));
+api.get("/editor/:id/gancho/:n", (req, res) => {
+  const p = editor.archivo(req.params.id, req.query.miniatura ? "gancho_miniatura" : "gancho", req.params.n);
+  if (!p) return res.status(404).end();
+  if (req.query.descargar) res.attachment(`reel-${req.params.id}-gancho-${Number(req.params.n)}.mp4`);
+  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
+});
 api.get("/editor/:id/miniatura", (req, res) => {
   const p = editor.archivo(req.params.id, "miniatura");
   if (!p) return res.status(404).end();
   res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
 });
+// Estudio de reels (solo el dueño): ficha de marca, calendario del mes, biblioteca de tomas y plan de contenido.
+api.get("/marca/:cliente", envolver((req) => estudioReels.fichaMarca(req.params.cliente)));
+api.put("/marca/:cliente", envolver((req) => estudioReels.guardarFicha(req.params.cliente, req.body || {})));
+api.post("/marca/:cliente/borrador", envolver((req) => estudioReels.borradorFicha(req.params.cliente)));
+api.get("/calendario-contenido", envolver((req) => estudioReels.calendario({ mes: req.query.mes, cliente: req.query.cliente || undefined })));
+api.get("/tomas", envolver((req) => ({ ...estudioReels.listarTomas({ cliente: req.query.cliente || undefined, tipo: req.query.tipo || undefined, buscar: req.query.buscar || undefined }), max_subida_mb: video.MAX_SUBIDA / 1048576 })));
+api.post("/tomas", async (req, res) => {
+  let archivo = null;
+  try {
+    agencia.clienteRequerido(req.query.cliente);
+    archivo = await video.recibirArchivo(req);
+    const r = await estudioReels.subirToma({ archivo: archivo.ruta, cliente: req.query.cliente, nombre: req.query.nombre });
+    archivo = null;
+    res.json(r);
+  } catch (e) {
+    console.error("[tomas] subir", e.message);
+    if (!res.headersSent) res.status(400).json({ error: e.message || "No pude recibir ese video" });
+  } finally {
+    if (archivo) fs.rmSync(archivo.ruta, { force: true });
+  }
+});
+api.patch("/tomas/:id", envolver((req) => estudioReels.cambiarToma(req.params.id, req.body || {})));
+api.delete("/tomas/:id", envolver((req) => estudioReels.borrarToma(req.params.id)));
+api.post("/tomas/:id/editar", envolver(async (req) => {
+  const b = req.body || {};
+  const t = estudioReels.copiaTemporal(req.params.id);
+  const e = editor.estiloDeCliente(t.cliente_id);
+  return editor.crear({ archivo: t.ruta, cliente: t.cliente_id, estilo: b.estilo || e.estilo, color: b.color || e.color, gancho: b.gancho ?? e.gancho, titulo: b.titulo });
+}));
+for (const cual of ["video", "miniatura"]) {
+  api.get(`/tomas/:id/${cual}`, (req, res) => {
+    const a = estudioReels.archivoToma(req.params.id, cual);
+    if (!a) return res.status(404).end();
+    if (req.query.descargar) res.attachment(a.nombre || `toma-${req.params.id}.mp4`);
+    res.set({ "Cache-Control": "private, max-age=3600" });
+    // Los clips se guardan sin extensión: se le dice al navegador que es video
+    if (cual === "video") res.type("video/mp4");
+    res.sendFile(path.resolve(a.ruta));
+  });
+}
+api.get("/plan-contenido/:cliente", envolver((req) => estudioReels.obtenerPlan(req.params.cliente)));
+api.post("/plan-contenido/:cliente", envolver((req) => { const { _tarea, ...r } = estudioReels.pedirPlan(req.params.cliente); return r; }));
 api.post("/cobros", envolver((req) => finanzas.registrarCobro(req.body || {})));
 api.patch("/cobros/:id", envolver((req) => {
   const b = req.body || {};
@@ -747,6 +797,7 @@ app.listen(PUERTO, () => {
   radar.iniciarRadar();
   virales.iniciarVirales();
   editor.iniciarEditor();
+  estudioReels.iniciarEstudio();
   // Kommo, GoHighLevel y Pancake de los clientes: cada hora (solo lectura)
   setTimeout(() => crmExternos.sincronizarTodas().catch(() => {}), 120e3);
   setInterval(() => crmExternos.sincronizarTodas().catch(() => {}), 3600e3);

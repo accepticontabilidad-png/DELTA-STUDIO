@@ -24,6 +24,7 @@ import * as video from "./video.js";
 import * as voz from "./voz.js";
 import * as habilidades from "./habilidades.js";
 import { crearContenido } from "./contenido.js";
+import { textoFicha } from "./estudio-reels.js";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS virales (
@@ -396,9 +397,13 @@ export function habilidadesPara(c, formato) {
   if (marca) usar.push(marca.nombre);
   const ganchos = lista.find((h) => /evaluador-ganchos/i.test(h.nombre));
   if (ganchos) usar.push(ganchos.nombre);
-  return usar.map((nombre) => {
+  const lista2 = usar.map((nombre) => {
     try { return { nombre, texto: habilidades.leer(nombre).slice(0, MAX_HABILIDAD) }; } catch { return null; }
   }).filter(Boolean);
+  // La ficha de marca del cliente (Estudio de reels) va primero: es lo más específico de su voz
+  let ficha = "";
+  try { ficha = textoFicha(c?.id); } catch { ficha = ""; }
+  return ficha ? [{ nombre: "ficha-de-marca", texto: ficha }, ...lista2] : lista2;
 }
 
 // =====================================================================

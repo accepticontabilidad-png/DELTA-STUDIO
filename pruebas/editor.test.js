@@ -74,6 +74,21 @@ test("los subtítulos .ass traen el estilo, el gancho y no dejan pasar llaves", 
   assert.equal(editor.colorValido("rojo"), "#FFD84D");
 });
 
+test("sin Claude los ganchos adelantan frases con cifras o preguntas, nunca la primera", () => {
+  const f = editor.frases(PALABRAS).slice(2);
+  const g = editor.ganchosSinClaude(f);
+  assert.equal(g.length, 3);
+  assert.ok(g.every((v) => v.abre_con !== f[0].i));
+  assert.deepEqual(editor.limpiarGanchos({ versiones: g }, f).map((v) => v.abre_con), [3, null, null]);
+});
+
+test("el filtro con avance mete la segunda entrada y une todo antes de los subtítulos", () => {
+  const x = editor.filtro({ lista: [{ a: 1, b: 2 }], ancho: 1080, alto: 1920, ass: "/tmp/a.ass", avance: { a: 5, b: 6 } });
+  assert.match(x, /\[1:v\]/);
+  assert.match(x, /concat=n=2:v=1:a=1/);
+  assert.ok(x.indexOf("subtitles") > x.indexOf("concat"));
+});
+
 test("el filtro usa el fondo borroso solo para videos acostados", () => {
   assert.doesNotMatch(editor.filtro({ lista: [{ a: 0, b: 1 }], ancho: 1080, alto: 1920 }), /boxblur/);
   assert.match(editor.filtro({ lista: [{ a: 0, b: 1 }], ancho: 1920, alto: 1080 }), /boxblur/);
@@ -111,6 +126,29 @@ test("de clip crudo a reel: corta, pone subtítulos, guarda el estilo del client
   assert.equal(otra.estilo, "minimal");
   assert.equal(llamadas, 0);
 
+  // 3 ganchos de prueba: una versión adelanta la última frase al inicio y dura más
+  editor._dePrueba({ claude: async ({ tipo }) => ({ versiones: [
+    { nombre: "Dato fuerte", texto_pantalla: "Nadie te dice esto 🔥", abre_con: 3, por_que: "Abre con el error." },
+    { nombre: "Pregunta", texto_pantalla: "¿Cometes este error?", abre_con: 2, por_que: "x" }, // 2 es la frase con la que ya abre → no se adelanta
+    { nombre: "Directo", texto_pantalla: "3 errores", abre_con: 99, por_que: "x" },
+  ] }) });
+  const conG = editor.crearGanchos(listo.id);
+  assert.equal(conG.ganchos.estado, "haciendo");
+  assert.throws(() => editor.crearGanchos(listo.id), /ya está armando/);
+  await editor.procesarGanchos(listo.id);
+  const g = editor.obtener(listo.id).ganchos;
+  assert.equal(g.estado, "listo", g.error);
+  assert.equal(g.versiones.length, 3);
+  assert.deepEqual(g.versiones.map((v) => v.adelanta), [true, false, false]);
+  assert.equal(g.versiones[0].texto, "Nadie te dice esto");
+  assert.ok(g.versiones[0].duracion > g.versiones[1].duracion + 1.5, JSON.stringify(g.versiones.map((v) => v.duracion)));
+  const v1 = editor.archivo(listo.id, "gancho", 1);
+  const i1 = spawnSync("ffmpeg", ["-hide_banner", "-i", v1]).stderr.toString();
+  assert.match(i1, /1080x1920/);
+  assert.match(i1, /Audio: aac/);
+  assert.ok(editor.archivo(listo.id, "gancho_miniatura", 1));
+  assert.equal(editor.archivo(listo.id, "gancho", 4), null);
+
   const enCt = editor.mandarAContenido(listo.id);
   assert.ok(enCt.contenido_id);
   const pieza = contenido.listarContenido({ cliente: cliente.id }).piezas?.find?.((p) => p.id === enCt.contenido_id)
@@ -119,6 +157,7 @@ test("de clip crudo a reel: corta, pone subtítulos, guarda el estilo del client
 
   editor.borrar(listo.id);
   assert.equal(editor.obtener(listo.id), null);
+  assert.ok(!fs.existsSync(v1), "borrar el reel también borra sus ganchos");
 });
 
 test("rechaza videos sin sonido", { skip: !hayFfmpeg && "no hay ffmpeg" }, async () => {

@@ -91,6 +91,10 @@
         <a href="#/contenido" class="menu-item" data-ir="contenido"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="16" y="4" width="5" height="7" rx="1.5"/></svg><span>Contenido</span><small id="badge-contenido" class="badge" hidden></small></a>
         <a href="#/virales" class="menu-item menu-sub" data-ir="virales"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v5.5L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 8.5V3"/><path d="M7.5 14h9"/><circle cx="11" cy="17.5" r=".8" fill="currentColor"/><circle cx="14" cy="16.5" r=".6" fill="currentColor"/></svg><span>Laboratorio de virales</span></a>
         <a href="#/editor" class="menu-item menu-sub" data-ir="editor"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.2v5.6l4.4-2.8z"/><path d="M9 18h6"/></svg><span>Editor de reels</span></a>
+        <a href="#/calendario" class="menu-item menu-sub" data-ir="calendario"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M12 14h2M8 17h2"/></svg><span>Calendario del mes</span></a>
+        <a href="#/tomas" class="menu-item menu-sub" data-ir="tomas"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.5"/></svg><span>Biblioteca de tomas</span></a>
+        <a href="#/plan" class="menu-item menu-sub" data-ir="plan"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/><path d="m15 7 3-3 3 3"/></svg><span>Plan de contenido</span></a>
+        <a href="#/marca" class="menu-item menu-sub" data-ir="marca"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5z"/><path d="M9.5 20h5"/></svg><span>Ficha de marca</span></a>
         <a href="#/tendencias" class="menu-item" data-ir="tendencias"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.6 3.2 3 4.6 3 8a3 3 0 0 1-6 0c0-1.4.6-2.4 1.3-3.2"/><path d="M8.5 13.5A5.5 5.5 0 1 0 17 9.2"/><path d="M12 21v0"/></svg><span>Tendencias</span><small id="badge-tendencias" class="badge" hidden></small></a>
         <a href="#/seo" class="menu-item" data-ir="seo"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>SEO y web</span><small id="badge-seo" class="badge" hidden></small></a>
         <a href="#/paidmedia" class="menu-item" data-ir="paidmedia"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Paid media</span><small id="badge-paidmedia" class="badge" hidden></small></a>
@@ -927,6 +931,76 @@
         </div>
       </section>
 
+      <!-- Calendario del mes: piezas, reels, pruebas de ganchos, guiones y tomas por día -->
+      <section class="seccion calendario" data-seccion="calendario">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Calendario del mes</h1>
+          <div class="navegar fi-mes">
+            <button type="button" id="cm-antes" aria-label="Mes anterior">‹</button>
+            <button type="button" id="cm-hoy" class="fi-mes-nombre"></button>
+            <button type="button" id="cm-despues" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="ag-botones">
+            <select id="cm-cliente" class="az-filtro" aria-label="Cliente"><option value="">Todos los clientes</option></select>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <div class="cm-leyenda" id="cm-leyenda"></div>
+          <div class="panel cm-panel"><div class="cm-semana" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div><div class="cm-mes" id="cm-mes"></div></div>
+          <p class="tenue chico tb-nota">Las piezas de Contenido salen el día que se publican; los reels editados, las pruebas de ganchos, los guiones del Laboratorio y las tomas, el día en que se hicieron. Toca uno para abrir su pantalla.</p>
+        </div>
+      </section>
+
+      <!-- Biblioteca de tomas: los clips de cada cliente acomodados por tipo -->
+      <section class="seccion tomas" data-seccion="tomas">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Biblioteca de tomas</h1>
+          <div class="ag-botones">
+            <select id="tm-cliente" class="az-filtro" aria-label="Cliente"></select>
+            <label class="ag-agregar tm-subir">+ Subir tomas<input id="tm-archivos" type="file" accept="video/*" multiple hidden /></label>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <div class="tm-barra">
+            <input id="tm-buscar" type="search" placeholder="Busca por ropa, lugar u objeto: blusa blanca, consultorio, manos…" autocomplete="off" />
+            <div class="rd-pestanas tm-tipos" id="tm-tipos" role="tablist"></div>
+          </div>
+          <div class="ed-subiendo" id="tm-subiendo" hidden><progress id="tm-barra-p" max="100" value="0"></progress><small id="tm-subiendo-txt"></small></div>
+          <div class="tm-rejilla" id="tm-lista"></div>
+          <p class="tenue chico tb-nota">DELTA ve cada clip y lo acomoda por tipo con una descripción (ropa, lugar, qué pasa) para que lo encuentres después. <span id="tm-espacio"></span></p>
+        </div>
+      </section>
+
+      <!-- Plan de contenido: lo que funcionó y lo que no, con el siguiente paso -->
+      <section class="seccion plan" data-seccion="plan">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Plan de contenido</h1>
+          <div class="ag-botones">
+            <select id="pl-cliente" class="az-filtro" aria-label="Cliente"></select>
+            <button type="button" class="ag-agregar" id="pl-actualizar">Actualizar con Instagram</button>
+          </div>
+        </div>
+        <div class="tablero az-tablero" id="pl-cuerpo"></div>
+      </section>
+
+      <!-- Ficha de marca: lo que DELTA revisa antes de escribir o editar para un cliente -->
+      <section class="seccion marca" data-seccion="marca">
+        <div class="tb-cabeza">
+          <h1 class="tb-titulo">Ficha de marca</h1>
+          <div class="ag-botones">
+            <select id="mf-cliente" class="az-filtro" aria-label="Cliente"></select>
+            <button type="button" class="tb-link" id="mf-borrador">Llenar con DELTA</button>
+          </div>
+        </div>
+        <div class="tablero az-tablero">
+          <form class="panel mf-form" id="mf-form" novalidate>
+            <p class="tenue chico mf-intro">DELTA lee esta ficha antes de escribir un guion, editar un reel o proponer ganchos para este cliente. Entre más historias y frases reales tenga, más va a sonar como él.</p>
+            <div class="mf-campos" id="mf-campos"></div>
+            <div class="vl-pie"><small class="tenue" id="mf-msg"></small><button type="submit" class="ag-agregar" id="mf-guardar">Guardar ficha</button></div>
+          </form>
+        </div>
+      </section>
+
       <!-- Analítica: el mes de cada cliente y su reporte listo para enviar -->
       <section class="seccion analitica" data-seccion="analitica">
         <div class="tb-cabeza">
@@ -1301,6 +1375,14 @@
           </div>
           <small class="tenue" id="ed-d-msg"></small>
         </div>
+      </div>
+      <div class="ed-ganchos" id="ed-ganchos">
+        <div class="vl-rec-cabeza">
+          <h3>3 ganchos de prueba</h3>
+          <button type="button" class="tb-link" id="ed-g-crear">Crear 3 ganchos</button>
+        </div>
+        <p class="tenue chico" id="ed-g-nota">DELTA saca 3 versiones de este reel que abren distinto: adelanta otra frase fuerte de tu mismo clip y cambia el texto de arriba. Súbelas en Instagram como <b>reel de prueba</b> (al publicar, activa la opción «Prueba» / «Trial»): solo las ve gente que no te sigue. A los 2 o 3 días quédate con la que más gente vio completa.</p>
+        <div class="ed-g-lista" id="ed-g-lista"></div>
       </div>
       <div class="botones">
         <button type="button" id="ed-d-borrar" class="peligro">Borrar</button>

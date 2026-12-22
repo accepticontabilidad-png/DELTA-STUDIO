@@ -300,6 +300,42 @@ async function numerosInstagram(a, errores) {
 }
 
 /**
+ * Las publicaciones recientes del Instagram del cliente con sus números (vistas, alcance, guardados,
+ * compartidos), para el Plan de contenido: qué funcionó y qué no. Solo lectura.
+ */
+let publicacionesDePrueba = null;
+export const _publicacionesDePrueba = (fn) => { publicacionesDePrueba = fn; };
+export async function publicacionesInstagram(clienteId, { max = 30 } = {}) {
+  if (publicacionesDePrueba) return publicacionesDePrueba(clienteId);
+  const a = db.prepare("SELECT * FROM meta_activos WHERE tipo = 'instagram' AND cliente_id = ? LIMIT 1").get(clienteId);
+  if (!a) return { conectado: false, publicaciones: [] };
+  const extra = JSON.parse(a.extra || "{}");
+  const pag = extra.pagina && db.prepare("SELECT token FROM meta_activos WHERE id = ?").get(`page:${extra.pagina}`)?.token;
+  const token = tokenPrincipal() || pag;
+  const id = a.id.slice(3);
+  const errores = [];
+  const media = (await intentar(() => todo(`/${id}/media`, { fields: "id,timestamp,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,like_count,comments_count" }, token, max), errores, a.nombre)) || [];
+  const lista = [];
+  for (const m of media.slice(0, max)) {
+    const n = {};
+    // Meta cambia qué métricas acepta cada tipo; se piden juntas y, si falla, de a una.
+    const grupo = ["views", "reach", "saved", "shares", "total_interactions"];
+    let r = await intentar(() => pedir(`/${m.id}/insights`, { metric: grupo.join(",") }, token), null, "insights");
+    if (!r) for (const x of grupo) { const u = await intentar(() => pedir(`/${m.id}/insights`, { metric: x }, token), null, x); if (u?.data) (r ||= { data: [] }).data.push(...u.data); }
+    for (const d of r?.data || []) n[d.name] = ultimoValor(d);
+    lista.push({
+      id: m.id, fecha: m.timestamp, enlace: m.permalink, texto: String(m.caption || "").slice(0, 400),
+      tipo: m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carrusel" : m.media_type === "VIDEO" ? "video" : "foto",
+      imagen: m.thumbnail_url || (m.media_type === "IMAGE" ? m.media_url : null) || null,
+      vistas: n.views ?? null, alcance: n.reach ?? null, guardados: n.saved ?? null, compartidos: n.shares ?? null,
+      interacciones: n.total_interactions ?? ((m.like_count || 0) + (m.comments_count || 0)),
+      me_gusta: m.like_count || 0, comentarios: m.comments_count || 0,
+    });
+  }
+  return { conectado: true, cuenta: a.nombre, publicaciones: lista, errores };
+}
+
+/**
  * Publicaciones recientes de una cuenta de Instagram ajena (competencia o creador del nicho), para Tendencias.
  * Usa "business discovery" desde un Instagram ya conectado: solo funciona con cuentas de empresa o creador.
  */

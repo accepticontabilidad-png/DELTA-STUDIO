@@ -18,6 +18,7 @@ import * as video from "./video.js";
 import * as voz from "./voz.js";
 import * as habilidades from "./habilidades.js";
 import { crearContenido } from "./contenido.js";
+import { textoFicha } from "./estudio-reels.js";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS reels_editados (
@@ -42,6 +43,9 @@ CREATE TABLE IF NOT EXISTS reels_editados (
   terminado TEXT
 );
 `);
+
+// Versiones de gancho (parte 2 del Estudio de reels): JSON { estado, error, versiones: [{ nombre, texto, abre_con, por_que, salida, miniatura }] }
+try { db.exec("ALTER TABLE reels_editados ADD COLUMN ganchos TEXT"); } catch { /* ya existe */ }
 
 const CARPETA = path.join(DATA_DIR, "reels");
 fs.mkdirSync(CARPETA, { recursive: true, mode: 0o700 });
@@ -297,29 +301,49 @@ async function sacarAudio(archivo) {
   }
 }
 
-/** El filtro de ffmpeg: deja solo los tramos, lo pone en 1080×1920 y quema los subtítulos. */
-export function filtro({ lista, ancho, alto, ass, audio = true }) {
+/**
+ * El filtro de ffmpeg: deja solo los tramos, lo pone en 1080×1920 y quema los subtítulos.
+ * Con avance (un tramo {a, b} del mismo clip, que llega como segunda entrada ya recortada),
+ * el reel abre con esa frase y luego sigue normal: así se arman las versiones de gancho.
+ */
+export function filtro({ lista, ancho, alto, ass, audio = true, avance = null }) {
   const sel = lista.map(({ a, b }) => `between(t,${a.toFixed(4)},${(b - 0.0001).toFixed(4)})`).join("+") || "1";
   const vertical = alto >= ancho * 1.3;
-  const encuadre = vertical
+  const encuadre = (x) => (vertical
     ? `scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO},setsar=1`
-    : `split[f1][f2];[f1]scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO},boxblur=28:2,eq=brightness=-0.08[fondo];[f2]scale=${ANCHO}:-2[frente];[fondo][frente]overlay=(W-w)/2:(H-h)/2,setsar=1`;
-  const subs = ass ? `,subtitles=filename='${ass.replace(/'/g, "")}'` : "";
-  const v = `[0:v]setpts=PTS-STARTPTS,fps=${FPS},select='${sel}',setpts=N/${FPS}/TB,${encuadre}${subs},format=yuv420p[v]`;
+    : `split[${x}1][${x}2];[${x}1]scale=${ANCHO}:${ALTO}:force_original_aspect_ratio=increase,crop=${ANCHO}:${ALTO},boxblur=28:2,eq=brightness=-0.08[${x}f];[${x}2]scale=${ANCHO}:-2[${x}p];[${x}f][${x}p]overlay=(W-w)/2:(H-h)/2,setsar=1`);
+  const subs = ass ? `subtitles=filename='${ass.replace(/'/g, "")}',` : "";
   // El audio en paquetes de 1/30 s exactos para que cada corte caiga igual que en la imagen
-  const a = audio ? `;[0:a]aresample=48000,asetpts=PTS-STARTPTS,asetnsamples=n=${48000 / FPS}:p=1,aselect='${sel}',asetpts=N/SR/TB[a]` : "";
-  return v + a;
+  const audioDe = (entrada, filtroSel) => `[${entrada}:a]aresample=48000,asetpts=PTS-STARTPTS,asetnsamples=n=${48000 / FPS}:p=1,${filtroSel}asetpts=N/SR/TB`;
+  const cuerpo = `[0:v]setpts=PTS-STARTPTS,fps=${FPS},select='${sel}',setpts=N/${FPS}/TB,${encuadre("m")}`;
+  if (!avance) {
+    return `${cuerpo},${subs}format=yuv420p[v]` + (audio ? `;${audioDe(0, `aselect='${sel}',`)}[a]` : "");
+  }
+  const d = (avance.b - avance.a).toFixed(4);
+  const partes = [
+    `${cuerpo}[vm]`,
+    `[1:v]setpts=PTS-STARTPTS,fps=${FPS},trim=duration=${d},setpts=N/${FPS}/TB,${encuadre("t")}[vt]`,
+  ];
+  if (audio) {
+    partes.push(`${audioDe(0, `aselect='${sel}',`)}[am]`, `${audioDe(1, `atrim=duration=${d},`)}[at]`);
+    partes.push(`[vt][at][vm][am]concat=n=2:v=1:a=1[vc][a]`);
+  } else {
+    partes.push(`[vt][vm]concat=n=2:v=1:a=0[vc]`);
+  }
+  partes.push(`[vc]${subs}format=yuv420p[v]`);
+  return partes.join(";");
 }
 
-async function render({ original, lista, ancho, alto, assTexto, audio, salida, miniatura }) {
-  if (renderFalso) return renderFalso({ original, lista, assTexto, salida, miniatura });
+async function render({ original, lista, ancho, alto, assTexto, audio, salida, miniatura, avance = null }) {
+  if (renderFalso) return renderFalso({ original, lista, assTexto, salida, miniatura, avance });
   const base = path.join(CARPETA, `tmp-${crypto.randomBytes(6).toString("hex")}`);
   const ass = assTexto ? `${base}.ass` : null;
   const script = `${base}.filtro`;
   try {
     if (ass) fs.writeFileSync(ass, assTexto, { mode: 0o600 });
-    fs.writeFileSync(script, filtro({ lista, ancho, alto, ass, audio }), { mode: 0o600 });
-    const args = ["-i", original, "-filter_complex_script", script, "-map", "[v]", ...(audio ? ["-map", "[a]"] : []),
+    fs.writeFileSync(script, filtro({ lista, ancho, alto, ass, audio, avance }), { mode: 0o600 });
+    const segunda = avance ? ["-ss", avance.a.toFixed(4), "-t", (avance.b - avance.a + 0.5).toFixed(4), "-i", original] : [];
+    const args = ["-i", original, ...segunda, "-filter_complex_script", script, "-map", "[v]", ...(audio ? ["-map", "[a]"] : []),
       "-c:v", "libx264", "-preset", process.env.DELTA_EDITOR_PRESET || "veryfast", "-crf", "21", "-r", String(FPS),
       ...(audio ? ["-c:a", "aac", "-b:a", "160k"] : []), "-movflags", "+faststart", "-threads", "0", salida];
     const r = await correr(args);
@@ -350,13 +374,17 @@ const ESQUEMA = {
   additionalProperties: false,
 };
 
+/** Lo que DELTA sabe de la marca del cliente: su ficha de marca y, si hay, su habilidad "marca-…". */
 function marcaDe(c) {
+  const partes = [];
+  const ficha = textoFicha(c?.id);
+  if (ficha) partes.push(ficha);
   let lista = [];
-  try { lista = habilidades.activas(); } catch { return null; }
+  try { lista = habilidades.activas(); } catch { lista = []; }
   const palabras = sinAcentos(c?.nombre).split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !["clinica", "doctor", "doctora", "centro", "consultorio"].includes(p));
   const h = lista.find((x) => /marca/i.test(x.nombre) && palabras.some((p) => sinAcentos(x.nombre).includes(p)));
-  if (!h) return null;
-  try { return { nombre: h.nombre, texto: habilidades.leer(h.nombre).slice(0, 12000) }; } catch { return null; }
+  if (h) { try { partes.push(habilidades.leer(h.nombre).slice(0, 12000)); } catch { /* sin guía */ } }
+  return partes.length ? { texto: partes.join("\n\n---\n\n") } : null;
 }
 
 let claude = null;
@@ -520,6 +548,141 @@ export function rehacer(id, { estilo, color, gancho, gancho_texto } = {}) {
   return obtener(r.id);
 }
 
+// =====================================================================
+//  3 ganchos de prueba: el mismo reel, pero cada versión abre distinto
+// =====================================================================
+export const MAX_AVANCE = 7; // segundos máximos de la frase que se adelanta al inicio
+
+const ESQUEMA_GANCHOS = {
+  type: "object",
+  properties: {
+    versiones: {
+      type: "array",
+      description: "Exactamente 3 versiones de gancho, cada una con un ángulo distinto.",
+      items: {
+        type: "object",
+        properties: {
+          nombre: { type: "string", description: "Nombre corto del ángulo, ej. Pregunta, Dato fuerte, Error común, Resultado, Polémica (máx. 24 caracteres)" },
+          texto_pantalla: { type: "string", description: "El texto grande de arriba en los primeros 3 segundos (máx. 60 caracteres, sin emojis). Distinto al de las otras versiones y al original." },
+          abre_con: { type: "integer", description: "Número de la frase del clip que se adelanta al inicio como avance (la más fuerte para ese ángulo, de máx. 7 segundos). -1 si esta versión abre igual que el original y solo cambia el texto." },
+          por_que: { type: "string", description: "En una frase: por qué este gancho podría detener a alguien que no conoce la cuenta." },
+        },
+        required: ["nombre", "texto_pantalla", "abre_con", "por_que"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["versiones"],
+  additionalProperties: false,
+};
+
+async function pedirGanchos({ c, quedan, actual, titulo }) {
+  if (claudeFalso) return claudeFalso({ c, quedan, actual, titulo, tipo: "ganchos" });
+  claude ||= new Anthropic();
+  const marca = marcaDe(c);
+  const r = await claude.messages.create({
+    model: MODELO(),
+    max_tokens: 3000,
+    system: `Eres estratega de contenido de una agencia de marketing en México. Un reel ya está editado. Vas a proponer 3 ganchos de prueba para subirlos como "reels de prueba" de Instagram, que solo ve gente que NO sigue la cuenta, y ver cuál la detiene más.\n\nCada versión puede adelantar al inicio una frase del mismo clip (la más fuerte para ese ángulo: un dato, una pregunta, un resultado, una frase polémica) y lleva un texto arriba distinto. Usa ángulos realmente diferentes entre sí. Al menos 2 de las 3 deben adelantar una frase (abre_con), y que no sea la frase con la que ya empieza el reel. Escribe en español de México con la voz del cliente; nada de promesas médicas que COFEPRIS o Meta puedan observar.${marca ? `\n\nGuía de marca del cliente:\n${marca.texto}` : ""}`,
+    tools: [{ name: "entregar_ganchos", description: "Entrega las 3 versiones de gancho", input_schema: ESQUEMA_GANCHOS }],
+    tool_choice: { type: "auto" },
+    messages: [{
+      role: "user",
+      content: `Cliente: ${c?.nombre || "—"}\n${titulo ? `Tema del reel: ${titulo}\n` : ""}Gancho actual (texto arriba): ${actual || "(ninguno)"}\n\nFrases del reel, en orden (la primera es con la que abre hoy):\n${quedan.map((f) => `[${f.i}] (${(f.fin - f.inicio).toFixed(1)} s) ${f.texto}`).join("\n")}\n\nEntrega tu respuesta solo llamando a la herramienta entregar_ganchos.`,
+    }],
+  });
+  const b = r.content.find((x) => x.type === "tool_use");
+  if (!b) throw new Error("Claude no entregó los ganchos.");
+  return b.input;
+}
+
+/** Sin Claude: adelanta las frases con cifras, preguntas o más fuerza. */
+export function ganchosSinClaude(quedan) {
+  const puntos = (f) => (/\d/.test(f.texto) ? 3 : 0) + (/[¿?]/.test(f.texto) ? 3 : 0) + (/[¡!]/.test(f.texto) ? 2 : 0) + Math.min(2, f.palabras.length / 6);
+  const candidatas = quedan.slice(1).filter((f) => f.fin - f.inicio <= MAX_AVANCE).sort((a, b) => puntos(b) - puntos(a)).slice(0, 3);
+  const nombres = ["Dato fuerte", "Pregunta", "Directo al punto"];
+  const out = candidatas.map((f, k) => ({ nombre: nombres[k], texto_pantalla: texto(f.texto, 60), abre_con: f.i, por_que: "Abre con una de las frases más fuertes del clip." }));
+  while (out.length < 3) out.push({ nombre: `Versión ${out.length + 1}`, texto_pantalla: "", abre_con: -1, por_que: "Abre igual que el original." });
+  return out;
+}
+
+export function limpiarGanchos(v = {}, quedan = []) {
+  const ids = new Set(quedan.slice(1).filter((f) => f.fin - f.inicio <= MAX_AVANCE + 0.5).map((f) => f.i));
+  const lista = (Array.isArray(v.versiones) ? v.versiones : Array.isArray(v) ? v : []).slice(0, 3).map((x, k) => ({
+    nombre: texto(x?.nombre, 24) || `Versión ${k + 1}`,
+    texto: texto(x?.texto_pantalla, 70).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim(),
+    abre_con: ids.has(Number(x?.abre_con)) ? Number(x.abre_con) : null,
+    por_que: texto(x?.por_que, 220),
+  }));
+  return lista;
+}
+
+function borrarVersiones(g) {
+  for (const v of g?.versiones || []) for (const f of [v.salida, v.miniatura]) { const p = ruta(f); if (p) fs.rmSync(p, { force: true }); }
+}
+
+/** Pide las 3 versiones de gancho de un reel listo. Regresa enseguida. */
+export function crearGanchos(id) {
+  const r = fila(id);
+  if (!r) throw new Error("Ese reel ya no está");
+  if (r.estado !== "listo") throw new Error("Primero deja que DELTA termine de editar el reel.");
+  if (!existe(r.original)) throw new Error(`El clip crudo solo se guarda ${DIAS_ORIGINAL} días y el de este reel ya se borró. Súbelo de nuevo para sacar los ganchos.`);
+  const g = json(r.ganchos, null);
+  if (g?.estado === "haciendo" || enCurso.has(`g${r.id}`)) throw new Error("DELTA ya está armando los ganchos de este reel.");
+  borrarVersiones(g);
+  poner(r.id, { ganchos: JSON.stringify({ estado: "haciendo", versiones: [] }) });
+  procesarGanchos(r.id);
+  return obtener(r.id);
+}
+
+export function procesarGanchos(id) {
+  const clave = `g${id}`;
+  if (enCurso.has(clave)) return fila_;
+  enCurso.add(clave);
+  fila_ = fila_.then(async () => {
+    try {
+      const r = fila(id);
+      if (!r) return;
+      const original = existe(r.original);
+      if (!original) throw new Error("El clip crudo ya no está guardado. Súbelo de nuevo.");
+      const palabras = json(r.palabras, []);
+      const plan = json(r.plan, {});
+      const lista = frases(palabras);
+      const fuera = new Set(plan.quitar || []);
+      const quedan = lista.filter((f) => !fuera.has(f.i));
+      const c = agencia.obtenerCliente(r.cliente_id);
+      let crudo = null;
+      if (process.env.ANTHROPIC_API_KEY || claudeFalso) {
+        try { crudo = await pedirGanchos({ c, quedan, actual: plan.gancho_pantalla, titulo: r.titulo }); } catch (e) { console.error("[editor] ganchos claude", e.message); }
+      }
+      let versiones = limpiarGanchos(crudo || { versiones: ganchosSinClaude(quedan) }, quedan);
+      if (versiones.length < 3) versiones = [...versiones, ...limpiarGanchos({ versiones: ganchosSinClaude(quedan) }, quedan)].slice(0, 3);
+      const corte = tramos(lista, plan.quitar || [], r.duracion_original);
+      const hechas = [];
+      for (const v of versiones) {
+        const f = v.abre_con !== null ? lista.find((x) => x.i === v.abre_con) : null;
+        const avance = f ? { a: aCuadro(Math.max(0, f.inicio - 0.06)), b: aCuadro(Math.min(r.duracion_original || f.fin + 0.15, f.fin + 0.15)) } : null;
+        const enReel = palabrasEnReel(palabras, avance ? [avance, ...corte] : corte);
+        const duracion = corte.reduce((s2, x) => s2 + (x.b - x.a), 0) + (avance ? avance.b - avance.a : 0);
+        const assTexto = armarAss({ estilo: r.estilo, color: r.color, palabras: enReel, gancho_texto: v.texto, resaltar: plan.resaltar, duracion });
+        const salida = nombreNuevo("mp4"), miniatura = nombreNuevo("jpg");
+        await render({ original, lista: corte, ancho: r.ancho, alto: r.alto, assTexto, audio: true, salida: path.join(CARPETA, salida), miniatura: path.join(CARPETA, miniatura), avance });
+        hechas.push({ ...v, salida, miniatura: fs.existsSync(path.join(CARPETA, miniatura)) ? miniatura : null, duracion: Math.round(duracion * 10) / 10 });
+        poner(id, { ganchos: JSON.stringify({ estado: "haciendo", versiones: hechas }) });
+      }
+      poner(id, { ganchos: JSON.stringify({ estado: "listo", versiones: hechas, terminado: ahora() }) });
+    } catch (e) {
+      console.error("[editor] ganchos", id, e.message);
+      const g = json(fila(id)?.ganchos, {});
+      borrarVersiones(g);
+      poner(id, { ganchos: JSON.stringify({ estado: "error", error: texto(e.message || "Algo salió mal. Intenta de nuevo.", 300), versiones: [] }) });
+    } finally {
+      enCurso.delete(clave);
+    }
+  });
+  return fila_;
+}
+
 export function reintentar(id) {
   const r = fila(id);
   if (!r) throw new Error("Ese reel ya no está");
@@ -550,7 +713,8 @@ export function mandarAContenido(id) {
 export function borrar(id) {
   const r = fila(id);
   if (!r) throw new Error("Ese reel ya no está");
-  if (enCurso.has(r.id)) throw new Error("Espera a que DELTA termine este reel para borrarlo.");
+  if (enCurso.has(r.id) || enCurso.has(`g${r.id}`)) throw new Error("Espera a que DELTA termine este reel para borrarlo.");
+  borrarVersiones(json(r.ganchos, null));
   for (const f of [r.original, r.salida, r.miniatura]) { const p = ruta(f); if (p) fs.rmSync(p, { force: true }); }
   db.prepare("DELETE FROM reels_editados WHERE id = ?").run(r.id);
   return { ok: true };
@@ -597,6 +761,17 @@ function leer(r) {
     error: r.error,
     creado: r.creado,
     terminado: r.terminado,
+    ganchos: (() => {
+      const g = json(r.ganchos, null);
+      if (!g) return null;
+      return {
+        estado: g.estado, error: g.error || null, terminado: g.terminado || null,
+        versiones: (g.versiones || []).map((v, k) => ({
+          n: k + 1, nombre: v.nombre, texto: v.texto, por_que: v.por_que, adelanta: v.abre_con !== null, duracion: v.duracion,
+          video_url: `/api/editor/${r.id}/gancho/${k + 1}`, miniatura_url: v.miniatura ? `/api/editor/${r.id}/gancho/${k + 1}?miniatura=1` : null,
+        })),
+      };
+    })(),
     video_url: r.estado === "listo" && r.salida ? `/api/editor/${r.id}/video` : null,
     miniatura_url: r.miniatura ? `/api/editor/${r.id}/miniatura` : null,
   };
@@ -613,9 +788,13 @@ export function listar({ cliente, limite = 40 } = {}) {
   return filas.map(leer);
 }
 
-export function archivo(id, cual) {
+export function archivo(id, cual, n) {
   const r = fila(id);
   if (!r) return null;
+  if (cual === "gancho" || cual === "gancho_miniatura") {
+    const v = (json(r.ganchos, {}).versiones || [])[Number(n) - 1];
+    return v ? existe(cual === "gancho" ? v.salida : v.miniatura) : null;
+  }
   if (cual === "video") return r.estado === "listo" ? existe(r.salida) : null;
   return existe(r.miniatura);
 }
@@ -625,6 +804,7 @@ export function resumen({ cliente, limite = 5 } = {}) {
   return listar({ cliente, limite }).map((r) => ({
     id: r.id, cliente: r.cliente, titulo: r.titulo, estado: r.estado, estilo: r.estilo_nombre, error: r.error,
     duracion_original: r.duracion_original, duracion_final: r.duracion_final, tomas_quitadas: r.plan?.tomas_quitadas, gancho: r.plan?.gancho_pantalla,
+    ganchos_de_prueba: r.ganchos ? { estado: r.ganchos.estado, versiones: r.ganchos.versiones.map((v) => ({ nombre: v.nombre, texto: v.texto })) } : null,
   }));
 }
 
@@ -648,6 +828,10 @@ export function iniciarEditor() {
   for (const r of db.prepare("SELECT id, original, plan FROM reels_editados WHERE estado IN ('en_fila','oyendo','decidiendo','armando')").all()) {
     if (existe(r.original)) procesar(r.id, { rehacer: Boolean(r.plan) });
     else fallar(r.id, "Se reinició DELTA mientras editaba este reel. Súbelo de nuevo.");
+  }
+  for (const r of db.prepare("SELECT id, ganchos FROM reels_editados WHERE ganchos LIKE '%\"haciendo\"%'").all()) {
+    borrarVersiones(json(r.ganchos, null));
+    poner(r.id, { ganchos: JSON.stringify({ estado: "error", error: "Se reinició DELTA mientras armaba los ganchos. Toca “Crear 3 ganchos” otra vez.", versiones: [] }) });
   }
   try { podar(); } catch (e) { console.error("[editor] podar", e.message); }
   setInterval(() => { try { podar(); } catch {} }, 6 * 3600e3).unref();
