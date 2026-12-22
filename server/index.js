@@ -45,6 +45,7 @@ import * as habilidades from "./habilidades.js";
 import * as higgsfield from "./higgsfield.js";
 import * as meta from "./meta.js";
 import * as mac from "./mac.js";
+import * as respaldo from "./respaldo.js";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 
@@ -719,6 +720,14 @@ api.get("/diseno", envolver((req) => ({
   habilidades: habilidades.activas().length,
 })));
 api.delete("/diseno/piezas/:id", envolver((req) => diseno.borrarPieza(req.params.id)));
+// Respaldo: copia completa de los datos para guardarla en la computadora (solo el dueño).
+api.get("/respaldo", envolver(() => respaldo.estadoRespaldo()));
+api.get("/respaldo/descargar", (req, res) => {
+  try {
+    const r = respaldo.crearRespaldo();
+    res.set({ "Content-Type": "application/gzip", "Content-Disposition": `attachment; filename="${r.nombre}"`, "Cache-Control": "private, no-store" }).send(r.datos);
+  } catch (e) { console.error("[respaldo]", e); res.status(500).json({ error: "No pude armar la copia. Intente de nuevo." }); }
+});
 api.get("/diseno/piezas/:id/zip", (req, res) => {
   try {
     const z = diseno.zipDePieza(req.params.id);
