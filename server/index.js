@@ -29,6 +29,7 @@ import * as analizador from "./analizador.js";
 import * as video from "./video.js";
 import * as radar from "./radar.js";
 import * as virales from "./virales.js";
+import * as editor from "./editor.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
 import * as tendencias from "./tendencias.js";
@@ -569,6 +570,42 @@ api.get("/virales/:id/miniatura", (req, res) => {
   if (!p) return res.status(404).end();
   res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
 });
+// Editor de reels (solo el dueño): sube el clip crudo → DELTA quita tomas malas y silencios y pone subtítulos.
+api.get("/editor", envolver((req) => ({ ...editor.estado(), reels: editor.listar({ cliente: req.query.cliente || undefined }) })));
+api.get("/editor/estilo/:cliente", envolver((req) => editor.estiloDeCliente(agencia.clienteRequerido(req.params.cliente).id)));
+// El clip llega tal cual (sin JSON); cliente, estilo, color, gancho y título van en la dirección.
+api.post("/editor", async (req, res) => {
+  let archivo = null;
+  try {
+    agencia.clienteRequerido(req.query.cliente);
+    archivo = await video.recibirArchivo(req);
+    const q = req.query;
+    const r = await editor.crear({ archivo: archivo.ruta, cliente: q.cliente, estilo: q.estilo, color: q.color, gancho: q.gancho !== "0", titulo: q.titulo });
+    archivo = null;
+    res.json(r);
+  } catch (e) {
+    console.error("[editor] subir", e.message);
+    if (!res.headersSent) res.status(400).json({ error: e.message || "No pude recibir ese video" });
+  } finally {
+    if (archivo) fs.rmSync(archivo.ruta, { force: true });
+  }
+});
+api.get("/editor/:id", envolver((req) => editor.obtener(req.params.id) || Promise.reject(new Error("Ese reel ya no está"))));
+api.post("/editor/:id/rehacer", envolver((req) => editor.rehacer(req.params.id, req.body || {})));
+api.post("/editor/:id/reintentar", envolver((req) => editor.reintentar(req.params.id)));
+api.post("/editor/:id/contenido", envolver((req) => editor.mandarAContenido(req.params.id)));
+api.delete("/editor/:id", envolver((req) => editor.borrar(req.params.id)));
+api.get("/editor/:id/video", (req, res) => {
+  const p = editor.archivo(req.params.id, "video");
+  if (!p) return res.status(404).end();
+  if (req.query.descargar) res.attachment(`reel-${req.params.id}.mp4`);
+  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
+});
+api.get("/editor/:id/miniatura", (req, res) => {
+  const p = editor.archivo(req.params.id, "miniatura");
+  if (!p) return res.status(404).end();
+  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
+});
 api.post("/cobros", envolver((req) => finanzas.registrarCobro(req.body || {})));
 api.patch("/cobros/:id", envolver((req) => {
   const b = req.body || {};
@@ -709,6 +746,7 @@ app.listen(PUERTO, () => {
   crm.iniciarCrm();
   radar.iniciarRadar();
   virales.iniciarVirales();
+  editor.iniciarEditor();
   // Kommo, GoHighLevel y Pancake de los clientes: cada hora (solo lectura)
   setTimeout(() => crmExternos.sincronizarTodas().catch(() => {}), 120e3);
   setInterval(() => crmExternos.sincronizarTodas().catch(() => {}), 3600e3);

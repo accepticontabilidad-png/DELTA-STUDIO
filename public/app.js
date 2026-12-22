@@ -2,6 +2,7 @@
 import { sonar, sonidosActivos, activarSonidos } from "/sonidos.js";
 import { iniciarTableros } from "/tableros.js";
 import { iniciarAgencia } from "/agencia.js";
+import { iniciarEditor } from "/editor.js";
 import { iniciarInicioVivo, datosVivos, orbeVivo } from "/inicio-vivo.js";
 import { crearArranque } from "/arranque.js";
 import { pintarFabrica, tableroDe } from "/fabrica.js";
@@ -762,6 +763,8 @@ const agenciaTableros = () => (agenciaUI ||= iniciarAgencia({
   avisar: (texto) => burbuja("aviso", texto),
   editarCliente: (c) => abrirFormCliente(c),
 }));
+let editorUI = null;
+const editorReels = () => (editorUI ||= iniciarEditor({ api, esc, guardado, esEquipo, avisar: (texto) => burbuja("aviso", texto) }));
 async function cargarTablero() {
   if (!deptosCache.length) deptosCache = await api("/departamentos").catch(() => []);
   return agenciaTableros().cargarPanelGeneral();
@@ -1060,13 +1063,14 @@ const SECCIONES = {
   analizador: { cargar: () => agenciaTableros().cargarAnalizador(), cada: 120e3 },
   radar: { cargar: () => agenciaTableros().cargarRadar(), cada: 60e3 },
   virales: { cargar: () => agenciaTableros().cargarVirales(), cada: 60e3 },
+  editor: { cargar: () => editorReels().cargar(), cada: 60e3 },
   cuentas: { cargar: () => cargarCuentas(), cada: 30e3 },
   departamentos: { cargar: () => cargarDeptos(), cada: 30e3 },
   aprobaciones: { cargar: () => cargarAprobaciones(), cada: 30e3 },
   estudio: { cargar: () => cargarEstudio(), cada: 30e3 },
 };
 let seccionActual = "delta";
-const SECCIONES_AGENCIA = ["agencia", "finanzas", "crm", "contenido", "tendencias", "seo", "paidmedia", "analizador", "radar", "virales", "analitica", "cuentas"];
+const SECCIONES_AGENCIA = ["agencia", "finanzas", "crm", "contenido", "tendencias", "seo", "paidmedia", "analizador", "radar", "virales", "editor", "analitica", "cuentas"];
 const conDelta = (n = seccionActual) => n === "delta" || n === "inicio"; // vistas donde está el orbe
 const cargadaEn = {};
 

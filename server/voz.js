@@ -132,6 +132,29 @@ export async function transcribir(buf) {
   return { texto: String(d.text || "").replace(/\s+/g, " ").trim() };
 }
 
+/**
+ * Igual que transcribir, pero con el momento exacto de cada palabra (para el Editor de reels:
+ * quitar tomas malas y poner subtítulos). Regresa { texto, palabras: [{ t, inicio, fin }] } en segundos.
+ */
+export async function transcribirConTiempos(buf, { idioma = "es" } = {}) {
+  if (!clave()) throw new Error("Falta la llave de ElevenLabs (ELEVENLABS_API_KEY) en Railway para que DELTA oiga el video.");
+  if (!buf?.length || buf.length < 800) throw new Error("El video no tiene audio que se pueda oír.");
+  const tipo = tipoAudio(buf) || { ext: ".mp3", mime: "audio/mpeg" };
+  const form = new FormData();
+  form.append("model_id", process.env.ELEVENLABS_MODELO_OIDO || "scribe_v1");
+  if (idioma) form.append("language_code", idioma);
+  form.append("tag_audio_events", "false");
+  form.append("timestamps_granularity", "word");
+  form.append("file", new Blob([buf], { type: tipo.mime }), "audio" + tipo.ext);
+  const r = await llamar("/v1/speech-to-text", { method: "POST", body: form, signal: AbortSignal.timeout(180e3) });
+  const d = await r.json().catch(() => ({}));
+  const palabras = (Array.isArray(d.words) ? d.words : [])
+    .filter((w) => (w.type || "word") === "word" && String(w.text || "").trim())
+    .map((w) => ({ t: String(w.text).trim(), inicio: Number(w.start) || 0, fin: Number(w.end) || Number(w.start) || 0 }))
+    .filter((w) => w.fin >= w.inicio);
+  return { texto: String(d.text || "").replace(/\s+/g, " ").trim(), palabras };
+}
+
 function podarCache() {
   const archivos = fs.readdirSync(CACHE).filter((f) => f.endsWith(".mp3"));
   if (archivos.length <= MAX_CACHE) return;
