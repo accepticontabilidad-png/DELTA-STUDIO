@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/inicio-vivo.css" />
   <link rel="stylesheet" href="/arranque.css" />
   <link rel="stylesheet" href="/celular.css" />
+  <link rel="stylesheet" href="/portada.css" />
   <script>
     // Mood de día o de noche antes de pintar (sin parpadeo). "auto" cambia según la hora.
     (function () {
@@ -896,30 +897,38 @@
         <div class="tablero az-tablero">
           <p id="ed-aviso" class="cp-aviso" hidden></p>
           <form class="panel ed-nuevo" id="ed-form" novalidate>
-            <div class="ag-cabeza"><h2>Sube tu clip crudo y DELTA lo edita</h2></div>
-            <label class="ed-soltar" id="ed-soltar">
-              <input id="ed-archivo" type="file" accept="video/*" hidden />
-              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 15V8m-3 3 3-3 3 3"/></svg>
-              <b id="ed-archivo-nombre">Elige o arrastra aquí tu video</b>
-              <small class="tenue" id="ed-archivo-info">Tal cual lo grabaste, con tomas repetidas y todo. Hasta 3 minutos.</small>
-            </label>
-            <div class="fila-2 ed-fila">
-              <label class="vl-campo">Para el cliente <select id="ed-cliente"></select></label>
-              <label class="vl-campo"><span>¿De qué trata? <small class="tenue">(opcional)</small></span>
-                <input id="ed-titulo" type="text" maxlength="120" placeholder="Ej. 3 errores al cuidar tu piel" />
-              </label>
-            </div>
-            <div class="vl-campo">
-              <span>Estilo de edición</span>
-              <div class="ed-estilos" id="ed-estilos" role="radiogroup" aria-label="Estilo de edición"></div>
-            </div>
-            <div class="ed-ajustes">
-              <label class="ed-color">Color de la marca <input id="ed-color" type="color" value="#FFD84D" /></label>
-              <label class="ed-check"><input id="ed-gancho" type="checkbox" checked /> Poner el texto del gancho arriba al inicio</label>
+            <div class="ag-cabeza"><h2>Nuevo proyecto</h2></div>
+            <div class="ed-np">
+              <div class="ed-np-col">
+                <span class="ed-np-titulo">Tu video</span>
+                <label class="ed-soltar" id="ed-soltar">
+                  <input id="ed-archivo" type="file" accept="video/*" hidden />
+                  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 15V8m-3 3 3-3 3 3"/></svg>
+                  <b id="ed-archivo-nombre">Elige o arrastra aquí tu video</b>
+                  <small class="tenue" id="ed-archivo-info">Tal cual lo grabaste, con tomas repetidas y todo. Hasta 3 minutos.</small>
+                </label>
+                <label class="vl-campo">Para el cliente <select id="ed-cliente"></select></label>
+                <label class="vl-campo"><span>¿De qué trata? <small class="tenue">(opcional)</small></span>
+                  <input id="ed-titulo" type="text" maxlength="120" placeholder="Ej. 5 formas en que uso la IA" />
+                </label>
+                <div class="ed-ajustes">
+                  <label class="ed-color">Color de la marca <input id="ed-color" type="color" value="#FFD84D" /></label>
+                  <label class="ed-interruptor"><input id="ed-mantener" type="checkbox" /> <span><b>Mantener mis cortes</b><small class="tenue">Ya lo edité: solo dale el estilo.</small></span></label>
+                </div>
+              </div>
+              <div class="ed-np-col ed-np-estilo">
+                <span class="ed-np-titulo">Que se vea como</span>
+                <div class="rd-pestanas ed-ref-pestanas" role="tablist">
+                  <button type="button" class="rd-pestana activa" data-ed-refs="casa" role="tab">Estilos de DELTA</button>
+                  <button type="button" class="rd-pestana" data-ed-refs="tuyos" role="tab">Tus reels de ejemplo <span id="ed-refs-n"></span></button>
+                </div>
+                <div class="ed-refs" id="ed-refs" role="radiogroup" aria-label="Que se vea como"></div>
+                <input id="ed-ref-archivo" type="file" accept="video/*" hidden />
+              </div>
             </div>
             <div class="ed-subiendo" id="ed-subiendo" hidden><progress id="ed-barra" max="100" value="0"></progress><small id="ed-subiendo-txt">Subiendo…</small></div>
             <div class="vl-pie">
-              <small class="tenue">DELTA oye el clip, quita las tomas repetidas o trabadas y los silencios, lo pone en vertical y le pone subtítulos con el estilo y el color de la marca. Tarda de 1 a 4 minutos.</small>
+              <small class="tenue">DELTA oye el clip, quita las tomas repetidas o trabadas y lo edita copiando el estilo: títulos grandes, acercamientos, tus tomas encima y subtítulos. Después lo cambias frase por frase o se lo pides con tus palabras. Tarda de 1 a 4 minutos.</small>
               <button type="submit" class="ag-agregar" id="ed-ir">Editar mi reel</button>
             </div>
           </form>
@@ -927,7 +936,7 @@
             <div class="ag-cabeza"><h2>Tus reels</h2><span class="tb-hora" id="ed-n"></span></div>
             <div class="ed-rejilla" id="ed-lista"></div>
           </div>
-          <p class="tenue chico tb-nota">Nada se publica solo: el reel queda aquí para verlo, descargarlo o mandarlo a Contenido. El clip crudo se guarda <span id="ed-dias">7</span> días para poder rehacerlo con otro estilo sin volver a gastar.</p>
+          <p class="tenue chico tb-nota">Nada se publica solo: el reel queda aquí para verlo, descargarlo o mandarlo a Contenido. El clip crudo se guarda <span id="ed-dias">7</span> días para poder cambiar la edición sin volver a gastar.</p>
         </div>
       </section>
 
@@ -1356,41 +1365,150 @@
   </dialog>
 
   <!-- Editor de reels: un reel editado -->
-  <dialog id="dlg-reel" class="dialogo ancho az-dialogo ed-dialogo">
-    <form id="form-reel" method="dialog">
-      <h2 id="ed-d-titulo">Reel</h2>
-      <div class="ed-d-cuerpo">
-        <div class="ed-d-video" id="ed-d-video"></div>
-        <div class="ed-d-info">
+  <dialog id="dlg-reel" class="e2-dialogo" aria-label="Editar reel">
+    <div class="e2">
+      <header class="e2-barra">
+        <button type="button" class="e2-x" id="e2-cerrar" aria-label="Cerrar">‹</button>
+        <div class="e2-nombre"><b id="e2-titulo">Reel</b><small class="tenue" id="e2-sub"></small></div>
+        <div class="e2-tabs" role="tablist">
+          <button type="button" class="e2-tab activa" data-e2-tab="editar" role="tab">Editar</button>
+          <button type="button" class="e2-tab" data-e2-tab="portada" role="tab">Portada</button>
+          <button type="button" class="e2-tab" data-e2-tab="exportar" role="tab">Exportar</button>
+        </div>
+        <div class="e2-armar"><small id="e2-estado" class="tenue"></small><button type="button" class="ag-agregar" id="e2-armar" hidden>Armar video</button></div>
+      </header>
+
+      <div class="e2-espera" id="e2-espera" hidden><div class="az-carga-icono" aria-hidden="true"><i></i><i></i><i></i></div><b id="e2-espera-txt"></b><small class="tenue" id="e2-espera-sub"></small></div>
+
+      <!-- Editar -->
+      <section class="e2-panel e2-editar" data-e2-panel="editar">
+        <aside class="e2-guion">
+          <h3>Guion</h3>
+          <ol class="e2-frases" id="e2-frases"></ol>
+        </aside>
+        <div class="e2-centro">
+          <div class="e2-ver">
+            <button type="button" class="e2-ver-op activa" data-e2-ver="previa">Vista previa</button>
+            <button type="button" class="e2-ver-op" data-e2-ver="armado">Video armado</button>
+          </div>
+          <div class="e2-tel" id="e2-tel">
+            <video id="e2-video" playsinline preload="auto" muted></video>
+            <div class="e2-capa" id="e2-capa">
+              <div class="e2-encima" id="e2-encima" hidden><img alt="" id="e2-encima-img" /></div>
+              <div class="e2-titulo" id="e2-titulo-capa"></div>
+              <div class="e2-sub" id="e2-sub-capa"></div>
+            </div>
+            <video id="e2-armado" class="e2-armado" playsinline controls preload="metadata" hidden></video>
+            <p class="e2-sin" id="e2-sin" hidden></p>
+          </div>
+          <div class="e2-controles" id="e2-controles">
+            <button type="button" class="e2-play" id="e2-play" aria-label="Reproducir">▶</button>
+            <span class="e2-tiempo" id="e2-tiempo">0:00 / 0:00</span>
+            <button type="button" class="e2-sonido" id="e2-sonido" aria-label="Activar sonido">🔇</button>
+          </div>
+        </div>
+        <aside class="e2-lado">
+          <div class="e2-caja" id="e2-sel">
+            <h3>Frase</h3>
+            <p class="e2-sel-txt" id="e2-sel-txt">Toca una frase del guion o de la línea de tiempo.</p>
+            <div class="e2-botones" id="e2-sel-botones">
+              <button type="button" class="tb-link" id="e2-quitar">Quitar</button>
+              <button type="button" class="tb-link" id="e2-partir" title="Parte la frase donde va el video">Partir aquí</button>
+              <button type="button" class="tb-link" id="e2-zoom">Acercar</button>
+            </div>
+            <div class="e2-fila"><span>Velocidad</span><div class="e2-chips" id="e2-vel"></div></div>
+            <div class="e2-bloque">
+              <div class="e2-fila"><span>Título grande</span><button type="button" class="tb-link" id="e2-t-quitar">Quitar título</button></div>
+              <div id="e2-t-lineas" class="e2-t-lineas"></div>
+              <button type="button" class="tb-link" id="e2-t-mas">+ Línea</button>
+              <label class="e2-fila"><span>Se queda hasta</span><select id="e2-t-hasta"></select></label>
+            </div>
+            <div class="e2-bloque">
+              <div class="e2-fila"><span>Encima</span><button type="button" class="tb-link" id="e2-e-quitar">Quitar</button></div>
+              <div class="e2-tomas" id="e2-tomas"></div>
+              <label class="tb-link e2-subir-img">Subir imagen<input type="file" id="e2-img" accept="image/png,image/jpeg,image/webp" hidden /></label>
+            </div>
+          </div>
+          <div class="e2-caja">
+            <h3>Todo el reel</h3>
+            <label class="e2-fila"><span>Subtítulos</span><select id="e2-subs"></select></label>
+            <label class="e2-fila"><span>Títulos</span><select id="e2-pos"><option value="arriba">Arriba</option><option value="centro">En medio</option><option value="abajo">Abajo</option></select></label>
+            <label class="e2-fila"><span>Color</span><input type="color" id="e2-color" /></label>
+            <label class="e2-fila e2-check"><span>Títulos en MAYÚSCULAS</span><input type="checkbox" id="e2-mayus" /></label>
+            <label class="e2-fila"><span>Volumen</span><input type="range" id="e2-vol" min="0" max="2" step="0.05" /></label>
+          </div>
+          <form class="e2-caja e2-pide" id="e2-pide">
+            <h3>Pídele a DELTA</h3>
+            <textarea id="e2-pide-txt" rows="3" maxlength="600" placeholder="Ej. quita la parte donde hablo del precio, pon el título más grande y acércate cuando digo los 3 errores"></textarea>
+            <button type="submit" class="ag-agregar" id="e2-pide-ir">Pedir cambio</button>
+            <small class="tenue" id="e2-pide-res"></small>
+          </form>
+        </aside>
+        <div class="e2-linea" id="e2-linea">
+          <div class="e2-regla" id="e2-regla"></div>
+          <div class="e2-filas" id="e2-filas"></div>
+          <i class="e2-aguja" id="e2-aguja"></i>
+        </div>
+      </section>
+
+      <!-- Portada -->
+      <section class="e2-panel e2-portada" data-e2-panel="portada" hidden>
+        <aside class="e2-caras">
+          <div class="e2-fila"><h3>Mejores caras</h3><button type="button" class="tb-link" id="e2-caras-buscar">Buscar mis caras</button></div>
+          <div class="e2-caras-lista" id="e2-caras"></div>
+        </aside>
+        <div class="e2-pt-centro">
+          <div class="e2-pt-marco" id="e2-pt-marco"></div>
+          <div class="e2-variantes" id="e2-variantes"></div>
+        </div>
+        <aside class="e2-lado">
+          <div class="e2-caja">
+            <h3>Palabras</h3>
+            <div class="e2-t-lineas" id="e2-pt-lineas"></div>
+            <button type="button" class="tb-link" id="e2-pt-mas">+ Línea</button>
+            <h3>Color de la última palabra</h3>
+            <div class="e2-colores" id="e2-pt-colores"></div>
+            <label class="e2-fila e2-check"><span>También en 4:5 para el feed</span><input type="checkbox" id="e2-pt-feed" checked /></label>
+            <button type="button" class="ag-agregar" id="e2-pt-hacer">Usar esta portada</button>
+            <small class="tenue" id="e2-pt-msg"></small>
+            <div class="e2-pt-bajar" id="e2-pt-bajar"></div>
+          </div>
+          <div class="e2-caja">
+            <h3>En tu perfil</h3>
+            <div class="e2-perfil" id="e2-perfil"></div>
+            <small class="tenue" id="e2-perfil-nota"></small>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Exportar -->
+      <section class="e2-panel e2-exportar" data-e2-panel="exportar" hidden>
+        <div class="e2-ex-video" id="ed-d-video"></div>
+        <div class="e2-ex-info">
           <div class="ed-d-datos" id="ed-d-datos"></div>
           <p class="az-resumen" id="ed-d-porque"></p>
-          <label class="vl-campo">Texto del gancho <input id="ed-d-gancho-txt" type="text" maxlength="70" /></label>
-          <div class="vl-campo"><span>Caption <button type="button" class="tb-link" id="ed-d-copiar">Copiar</button></span><p class="ed-d-caption" id="ed-d-caption"></p></div>
-          <h3>Rehacer con otro estilo</h3>
-          <div class="ed-rehacer">
-            <select id="ed-d-estilo" aria-label="Estilo"></select>
-            <input id="ed-d-color" type="color" aria-label="Color de la marca" />
-            <label class="ed-check"><input id="ed-d-gancho" type="checkbox" /> Gancho arriba</label>
-            <button type="button" class="tb-link" id="ed-d-rehacer">Rehacer</button>
+          <div class="e2-botones">
+            <a id="ed-d-descargar" class="ag-agregar" href="#" download>Descargar video</a>
+            <a id="e2-ex-portada" class="tb-link" href="#" download hidden>Descargar portada</a>
+            <a id="e2-ex-feed" class="tb-link" href="#" download hidden>Portada 4:5</a>
+          </div>
+          <div class="vl-campo"><span>Caption <button type="button" class="tb-link" id="ed-d-copiar">Copiar</button></span><textarea id="ed-d-caption" rows="6" maxlength="1200"></textarea></div>
+          <div class="ed-ganchos" id="ed-ganchos">
+            <div class="vl-rec-cabeza">
+              <h3>3 ganchos de prueba</h3>
+              <button type="button" class="tb-link" id="ed-g-crear">Crear 3 ganchos</button>
+            </div>
+            <p class="tenue chico" id="ed-g-nota">DELTA saca 3 versiones de este reel que abren distinto: adelanta otra frase fuerte de tu mismo clip y cambia el título del inicio. Súbelas en Instagram como <b>reel de prueba</b> (al publicar, activa la opción «Prueba» / «Trial»): solo las ve gente que no te sigue. A los 2 o 3 días quédate con la que más gente vio completa.</p>
+            <div class="ed-g-lista" id="ed-g-lista"></div>
+          </div>
+          <div class="botones">
+            <button type="button" id="ed-d-borrar" class="peligro">Borrar reel</button>
+            <button type="button" id="ed-d-contenido" class="primario">Mandar a Contenido</button>
           </div>
           <small class="tenue" id="ed-d-msg"></small>
         </div>
-      </div>
-      <div class="ed-ganchos" id="ed-ganchos">
-        <div class="vl-rec-cabeza">
-          <h3>3 ganchos de prueba</h3>
-          <button type="button" class="tb-link" id="ed-g-crear">Crear 3 ganchos</button>
-        </div>
-        <p class="tenue chico" id="ed-g-nota">DELTA saca 3 versiones de este reel que abren distinto: adelanta otra frase fuerte de tu mismo clip y cambia el texto de arriba. Súbelas en Instagram como <b>reel de prueba</b> (al publicar, activa la opción «Prueba» / «Trial»): solo las ve gente que no te sigue. A los 2 o 3 días quédate con la que más gente vio completa.</p>
-        <div class="ed-g-lista" id="ed-g-lista"></div>
-      </div>
-      <div class="botones">
-        <button type="button" id="ed-d-borrar" class="peligro">Borrar</button>
-        <a id="ed-d-descargar" class="boton" href="#" download>Descargar</a>
-        <button type="button" id="ed-d-cerrar">Cerrar</button>
-        <button type="button" id="ed-d-contenido" class="primario">Mandar a Contenido</button>
-      </div>
-    </form>
+      </section>
+    </div>
   </dialog>
 
   <!-- Laboratorio de virales: un viral desarmado y su recreación -->

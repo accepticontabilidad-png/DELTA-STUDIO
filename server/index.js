@@ -30,6 +30,8 @@ import * as video from "./video.js";
 import * as radar from "./radar.js";
 import * as virales from "./virales.js";
 import * as editor from "./editor.js";
+import * as editorReferencias from "./editor-referencias.js";
+import * as portadas from "./portadas.js";
 import * as estudioReels from "./estudio-reels.js";
 import * as contenido from "./contenido.js";
 import * as reportes from "./reportes.js";
@@ -572,17 +574,43 @@ api.get("/virales/:id/miniatura", (req, res) => {
   if (!p) return res.status(404).end();
   res.set({ "Cache-Control": "private, max-age=86400" }).sendFile(path.resolve(p));
 });
-// Editor de reels (solo el dueño): sube el clip crudo → DELTA quita tomas malas y silencios y pone subtítulos.
+// Editor de reels (solo el dueño): sube el clip crudo → DELTA lo edita copiando un estilo; luego se cambia frase por frase.
+const mandarArchivo = (res, p, { descargar, tipo } = {}) => {
+  if (!p) return res.status(404).end();
+  if (descargar) res.attachment(descargar);
+  res.set({ "Cache-Control": "private, max-age=3600" });
+  if (tipo) res.type(tipo);
+  res.sendFile(path.resolve(p));
+};
 api.get("/editor", envolver((req) => ({ ...editor.estado(), reels: editor.listar({ cliente: req.query.cliente || undefined }) })));
 api.get("/editor/estilo/:cliente", envolver((req) => editor.estiloDeCliente(agencia.clienteRequerido(req.params.cliente).id)));
-// El clip llega tal cual (sin JSON); cliente, estilo, color, gancho y título van en la dirección.
+// "Que se vea como": estilos de la casa y reels de ejemplo que DELTA estudió
+api.get("/editor/referencias", envolver((req) => editorReferencias.listar({ cliente: req.query.cliente || undefined })));
+api.post("/editor/referencias", async (req, res) => {
+  let archivo = null;
+  try {
+    archivo = await video.recibirArchivo(req);
+    const { _tarea, ...r } = editorReferencias.subir({ archivo: archivo.ruta, cliente: req.query.cliente || undefined, nombre: req.query.nombre });
+    archivo = null;
+    res.json(r);
+  } catch (e) {
+    console.error("[referencias] subir", e.message);
+    if (!res.headersSent) res.status(400).json({ error: e.message || "No pude recibir ese video" });
+  } finally {
+    if (archivo) fs.rmSync(archivo.ruta, { force: true });
+  }
+});
+api.patch("/editor/referencias/:id", envolver((req) => editorReferencias.renombrar(req.params.id, req.body?.nombre)));
+api.delete("/editor/referencias/:id", envolver((req) => editorReferencias.borrar(req.params.id)));
+api.get("/editor/referencias/:id/miniatura", (req, res) => mandarArchivo(res, editorReferencias.miniatura(req.params.id)));
+// El clip llega tal cual (sin JSON); cliente, estilo, color y título van en la dirección.
 api.post("/editor", async (req, res) => {
   let archivo = null;
   try {
     agencia.clienteRequerido(req.query.cliente);
     archivo = await video.recibirArchivo(req);
     const q = req.query;
-    const r = await editor.crear({ archivo: archivo.ruta, cliente: q.cliente, estilo: q.estilo, color: q.color, gancho: q.gancho !== "0", titulo: q.titulo });
+    const r = await editor.crear({ archivo: archivo.ruta, cliente: q.cliente, referencia: q.referencia || undefined, estilo: q.estilo || undefined, color: q.color || undefined, gancho: q.gancho !== "0", titulo: q.titulo, mantener: q.mantener === "1" });
     archivo = null;
     res.json(r);
   } catch (e) {
@@ -592,29 +620,41 @@ api.post("/editor", async (req, res) => {
     if (archivo) fs.rmSync(archivo.ruta, { force: true });
   }
 });
-api.get("/editor/:id", envolver((req) => editor.obtener(req.params.id) || Promise.reject(new Error("Ese reel ya no está"))));
+api.get("/editor/:id", envolver((req) => editor.obtenerCompleto(req.params.id) || Promise.reject(new Error("Ese reel ya no está"))));
+api.put("/editor/:id/edicion", envolver((req) => editor.guardarEdicion(req.params.id, req.body || {}) && editor.obtenerCompleto(req.params.id)));
+api.post("/editor/:id/pedir", envolver(async (req) => { const r = await editor.pedir(req.params.id, req.body?.texto); return { respuesta: r.respuesta, reel: editor.obtenerCompleto(req.params.id) }; }));
+api.post("/editor/:id/armar", envolver((req) => editor.armarDeNuevo(req.params.id)));
 api.post("/editor/:id/rehacer", envolver((req) => editor.rehacer(req.params.id, req.body || {})));
 api.post("/editor/:id/reintentar", envolver((req) => editor.reintentar(req.params.id)));
 api.post("/editor/:id/contenido", envolver((req) => editor.mandarAContenido(req.params.id)));
 api.delete("/editor/:id", envolver((req) => editor.borrar(req.params.id)));
-api.get("/editor/:id/video", (req, res) => {
-  const p = editor.archivo(req.params.id, "video");
-  if (!p) return res.status(404).end();
-  if (req.query.descargar) res.attachment(`reel-${req.params.id}.mp4`);
-  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
+api.get("/editor/:id/video", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "video"), { descargar: req.query.descargar && `reel-${Number(req.params.id)}.mp4` }));
+api.get("/editor/:id/vista", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "vista"), { tipo: "video/mp4" }));
+api.get("/editor/:id/miniatura", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "miniatura")));
+// Imágenes para poner encima (capturas, fotos)
+api.post("/editor/:id/imagen", async (req, res) => {
+  let archivo = null;
+  try {
+    archivo = await video.recibirArchivo(req);
+    if (fs.statSync(archivo.ruta).size > editor.MAX_IMAGEN_MB * 1048576) throw new Error(`La imagen pesa más de ${editor.MAX_IMAGEN_MB} MB.`);
+    res.json(editor.subirImagen(req.params.id, fs.readFileSync(archivo.ruta), req.query.tipo || req.get("x-tipo")));
+  } catch (e) {
+    if (!res.headersSent) res.status(400).json({ error: e.message || "No pude recibir esa imagen" });
+  } finally {
+    if (archivo) fs.rmSync(archivo.ruta, { force: true });
+  }
 });
+api.get("/editor/:id/imagen/:f", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "imagen", req.params.f)));
 api.post("/editor/:id/ganchos", envolver((req) => editor.crearGanchos(req.params.id)));
-api.get("/editor/:id/gancho/:n", (req, res) => {
-  const p = editor.archivo(req.params.id, req.query.miniatura ? "gancho_miniatura" : "gancho", req.params.n);
-  if (!p) return res.status(404).end();
-  if (req.query.descargar) res.attachment(`reel-${req.params.id}-gancho-${Number(req.params.n)}.mp4`);
-  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
-});
-api.get("/editor/:id/miniatura", (req, res) => {
-  const p = editor.archivo(req.params.id, "miniatura");
-  if (!p) return res.status(404).end();
-  res.set({ "Cache-Control": "private, max-age=3600" }).sendFile(path.resolve(p));
-});
+api.get("/editor/:id/gancho/:n", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, req.query.miniatura ? "gancho_miniatura" : "gancho", req.params.n), { descargar: req.query.descargar && `reel-${Number(req.params.id)}-gancho-${Number(req.params.n)}.mp4` }));
+// Estudio de portadas
+api.post("/editor/:id/portada/caras", envolver((req) => { const { _tarea, ...r } = portadas.buscarCaras(req.params.id); return r; }));
+api.put("/editor/:id/portada", envolver((req) => portadas.cambiar(req.params.id, req.body || {})));
+api.post("/editor/:id/portada/hacer", envolver((req) => portadas.hacer(req.params.id)));
+api.get("/editor/:id/portada/cara/:n", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, req.query.chica ? "cara_chica" : "cara", req.params.n)));
+api.get("/editor/:id/portada/vertical", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "portada_vertical"), { descargar: req.query.descargar && `portada-reel-${Number(req.params.id)}.png` }));
+api.get("/editor/:id/portada/feed", (req, res) => mandarArchivo(res, editor.archivo(req.params.id, "portada_feed"), { descargar: req.query.descargar && `portada-reel-${Number(req.params.id)}-4x5.png` }));
+api.get("/editor/:id/perfil", envolver((req) => { const r = editor.obtener(req.params.id); if (!r) throw new Error("Ese reel ya no está"); return portadas.perfil(r.cliente_id); }));
 // Estudio de reels (solo el dueño): ficha de marca, calendario del mes, biblioteca de tomas y plan de contenido.
 api.get("/marca/:cliente", envolver((req) => estudioReels.fichaMarca(req.params.cliente)));
 api.put("/marca/:cliente", envolver((req) => estudioReels.guardarFicha(req.params.cliente, req.body || {})));
@@ -642,7 +682,7 @@ api.post("/tomas/:id/editar", envolver(async (req) => {
   const b = req.body || {};
   const t = estudioReels.copiaTemporal(req.params.id);
   const e = editor.estiloDeCliente(t.cliente_id);
-  return editor.crear({ archivo: t.ruta, cliente: t.cliente_id, estilo: b.estilo || e.estilo, color: b.color || e.color, gancho: b.gancho ?? e.gancho, titulo: b.titulo });
+  return editor.crear({ archivo: t.ruta, cliente: t.cliente_id, referencia: b.referencia || e.referencia, color: b.color || e.color, gancho: b.gancho ?? e.gancho, titulo: b.titulo, mantener: b.mantener ?? e.mantener });
 }));
 for (const cual of ["video", "miniatura"]) {
   api.get(`/tomas/:id/${cual}`, (req, res) => {
