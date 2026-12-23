@@ -114,7 +114,7 @@ test("de clip crudo a reel: corta, pone subtítulos, guarda el estilo del client
   assert.match(info, /1080x1920/);
   assert.match(info, /Audio: aac/);
   assert.ok(editor.archivo(listo.id, "miniatura"));
-  assert.deepEqual(editor.estiloDeCliente(cliente.id), { estilo: "caja", color: "#22AA88", gancho: true });
+  assert.deepEqual(editor.estiloDeCliente(cliente.id), { referencia: "casa:resaltado", estilo: "caja", color: "#22AA88", gancho: true, mantener: false });
 
   // Rehacer con otro estilo no vuelve a llamar a Claude
   let llamadas = 0;
